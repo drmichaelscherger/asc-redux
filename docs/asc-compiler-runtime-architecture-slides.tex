@@ -182,18 +182,14 @@ and observable effects first.
 \end{frame}
 \begin{frame}[fragile]{Link the selected backend}
 \begin{lstlisting}
-asc --target=cpu example.asc -o cpu.ll
-clang++ cpu.ll libasc_cpu.a -o example-cpu
+bin/ascc --target=cpu tests/run/cpu_search.asc \
+  -o cpu.ll --exe example-cpu
 ./example-cpu
-
-asc --target=cpu-simd example.asc -o simd.ll
-clang++ simd.ll libasc_simd.a -o example-simd
-./example-simd
 \end{lstlisting}
 
-The proposed CUDA archive, \texttt{libasc\_gpu.a}, also needs CUDA
-libraries and may need device linking. The driver could automate linking
-and offer \texttt{--emit-llvm} for IR-only output.
+The CPU driver emits LLVM IR and links the runtime automatically.
+The \texttt{cpu-simd} and \texttt{gpu} backends are planned.
+CUDA linking may require additional libraries and a device-link step.
 
 \end{frame}
 \begin{frame}{Build a CPU reference before adding optimized backends}
@@ -212,11 +208,12 @@ and offer \texttt{--emit-llvm} for IR-only output.
 \end{center}
 
 \begin{itemize}
-\item Build on the front end in \texttt{compiler/} by adding ASC IR.
-Use the \texttt{runtime/} skeleton for the shared header and backends.
-\item Exercise the runtime with C++ clients in \texttt{runtime/tests/}
-and the compiler with ASC programs in the top-level \texttt{tests/}.
-Compare SIMD and CUDA against CPU within specification allowances.
+\item Build on the front end in \texttt{src/compiler/} by adding ASC IR.
+Use the \texttt{src/runtime/} skeleton for the shared header and backends.
+\item Run \texttt{make -C src/runtime test} for direct C runtime checks.
+\item Run \texttt{make -C tests test} for ASC compilation, linking, and
+execution against the CPU runtime, plus compiler rejection checks.
+Use \texttt{frontend-test} for syntax and semantics alone.
 \item The ABI, layout, IR, and roadmap are proposed. The runtime could
 serve C++ clients and share compatible components with Rana.
 \end{itemize}

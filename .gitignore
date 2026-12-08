@@ -53,6 +53,7 @@ htmlcov/
 *.gcov
 *.profraw
 *.profdata
+/src/runtime/test_cpu_*
 
 # Build directories and generated CMake files
 [Bb]uild/

@@ -45,12 +45,12 @@ A nested search restricts the current active set. Leaving the nesting construct 
 Execution placement is not part of ASC source syntax. The compiler selects a backend:
 
 ```text
-asc --target=cpu program.asc
-asc --target=cpu-simd program.asc
-asc --target=gpu program.asc
+ascc --target=cpu program.asc
+ascc --target=cpu-simd program.asc
+ascc --target=gpu program.asc
 ```
 
-The three target names and this command-line form are modern compiler requirements, not claims about the exact historical switches.
+The current ASC Redux driver supports `cpu`. The `cpu-simd` and `gpu` target names are reserved for planned backends.
 
 - `cpu` is the sequential reference implementation of ASC semantics.
 - `cpu-simd` may implement PE operations with host vector instructions.
@@ -435,6 +435,8 @@ associate tail[$], head[$], weight[$] with graph;
 
 The associated fields and association field must already be declared. Association membership determines which values belong to the same logical record. An association is a logical table: all of its member fields share exactly the same set of allocated rows, and allocation or release changes that shared row set atomically.
 
+In an expression, the association field (such as `rows[$]`) reports row occupancy. Parallel operations on this field respect the current active set. The occupancy field is read-only. Allocation, collective input, and release update occupancy.
+
 A parallel field may belong to at most one association: after it appears as an item in one association declaration, it cannot appear in any other association declaration. A field also cannot occur more than once within the same declaration. Only parallel `int`, `real`, `logical`, and `string` fields may be association items. A `parallel index` is a temporary row selector and cannot be association data. Violations are compile-time errors. Association declaration, exclusive field membership, and these row invariants are Required.
 
 The normative association declaration production is consolidated in Appendix C.
@@ -649,7 +651,7 @@ elsenany
 endnext;
 ```
 
-Unlike `get`, the historical form requires a parallel variable rather than an arbitrary expression. `next` updates the responder set; it does not thereby assign to or otherwise modify the source parallel variable. Nested `next` operations select distinct association entries. Repeated use can therefore iterate over all responders, but their visitation order is unspecified.
+The source of `next` is a parallel variable. For a logical field, only active rows where the field is true are eligible for selection. For other field types, every active row in the association is eligible. The body executes with the incoming responder set minus the selected row. Selection leaves the source field values intact. Nested `next` operations select distinct association entries in unspecified order. When the body finishes, the incoming responder set is restored.
 
 The body of a `next` must not structurally modify the association containing its source parallel variable. It cannot allocate or release a row of that association or perform a collective `read` into it. A compiler must diagnose such a modification.
 
@@ -862,7 +864,7 @@ ASC v0.1 uses **subroutine** only as the specification's collective term for pro
 Parameters are passed by value unless their declarations begin with `var`.
 
 - A value parameter is initialized from its argument when the routine is entered. It is a local variable that the routine may read or assign; assignments to it do not modify the caller's argument. A parallel value parameter is a value snapshot with the declared parallel mode and dimensions, not a writable view of the caller's field.
-- A `var` parameter is an alias for the caller's variable. The argument must be an assignable variable with compatible type, scalar/parallel mode, and dimensions. Reads and assignments through the parameter access the caller's variable directly.
+- A `var` parameter is an alias for the caller's variable. The argument must be an assignable variable with compatible type, scalar/parallel mode, and dimensions. Reads and assignments through the parameter access the caller's variable directly. A selected parallel element such as `sold[idx]` can bind to a scalar `var` parameter and aliases that element for the call.
 
 One storage object cannot be passed to more than one `var` parameter in the same call. This prohibition applies to a scalar variable, an entire array, or a parallel field even if the written argument expressions use different subscripts. A compiler must diagnose the conflicting arguments.
 
@@ -935,6 +937,8 @@ The same conformance suite should run against every backend. Tests must cover at
 - lowercase logical input and output formatting;
 - fatal scalar and parallel division- and remainder-by-zero behavior; and
 - case sensitivity and parenthesized operator grouping.
+
+The ASC Redux repository documents its compiler conformance commands and direct C runtime checks in the [test suite guide](../tests/README.md).
 
 ### 10.3 Extensions
 
@@ -1580,7 +1584,7 @@ next-statement =
 
 `parallel-conditional-expression`, `parallel-variable`, `index-variable`, and `statement-block` are defined in Appendix C.5. An index variable introduced by `get` or `next` is visible only within that construct's main block; it is not visible in the optional `elsenany` block because that block executes only when no entry was selected.
 
-`get` selects an arbitrary responder without changing the responder set. A nested `get` with no intervening association or responder-set modification selects the same entry. `next` requires a `parallel-variable` and updates the responder set so nested `next` operations select distinct entries; selection does not assign to the parallel variable. Neither construct defines an association-entry order. If no responder exists, the main block is skipped and the optional `elsenany` block executes once using the incoming active set. The main block of either construct must not allocate or release a row of the traversed association or perform a collective `read` into it; such a structural modification is a compile-time error.
+`get` selects an arbitrary responder without changing the responder set. A nested `get` with no intervening association or responder-set modification selects the same entry. `next` requires a `parallel-variable`. A logical source restricts selection to active rows where the field is true. The selected row is removed from the incoming responder set for the body, so nested `next` operations select distinct entries. Selection leaves the source field values intact. Neither construct defines an association-entry order. If no responder exists, the main block is skipped and the optional `elsenany` block executes once using the incoming active set. The main block of either construct must not allocate or release a row of the traversed association or perform a collective `read` into it; such a structural modification is a compile-time error.
 
 ### C.11 Set-scope statement
 

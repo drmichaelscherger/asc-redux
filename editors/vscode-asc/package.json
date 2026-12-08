@@ -4,7 +4,7 @@
   "icon": "./icons/asc-icon-128.png",
   "description": "Syntax highlighting and editor support for the ASC associative programming language.",
   "version": "0.1.0",
-  "publisher": "asc-lang",
+  "publisher": "asc-redux",
   "license": "UNLICENSED",
   "engines": { "vscode": "^1.80.0" },
   "categories": ["Programming Languages"],

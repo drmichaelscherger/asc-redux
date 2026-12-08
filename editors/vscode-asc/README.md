@@ -18,7 +18,7 @@ The extension follows `docs/ASC-Language-Specification-v0.1.md` in the repositor
 
 1. Open this `editors/vscode-asc` directory as the workspace in Visual Studio Code.
 2. Press `F5` and choose **Run ASC Language Extension** if prompted.
-3. In the Extension Development Host, open `tests/null.asc` from the repository root.
+3. In the Extension Development Host, open `tests/run/null.asc` from the repository root.
 4. Confirm that the language mode shown in the status bar is **ASC**.
 
 Use **Developer: Inspect Editor Tokens and Scopes** from the Command Palette to inspect the TextMate scopes assigned by the grammar.

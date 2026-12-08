@@ -1,5 +1,37 @@
-# asc-lang
+# asc-redux
 ASC Parallel Programming Language
+
+## Use `ascc` from any directory
+
+Add the checkout's `bin/` directory to your shell's PATH. For example, if
+you cloned the repository into `~/src/asc-redux`, add this to `~/.zshrc`
+or `~/.bashrc`:
+
+```sh
+export PATH="$HOME/src/asc-redux/bin:$PATH"
+```
+
+The `ascc` entry point uses the first `python3` on your PATH and requires
+Python 3.10 or later. With a compatible Python active, run `ascc --help`.
+
+Native compilation requires `make` and `clang`. The compiler builds
+the CPU runtime as needed and links it automatically.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `bin/ascc` | Compiler entry point |
+| `src/compiler/` | Compiler source |
+| `src/runtime/` | Runtime source and direct C tests |
+| `tests/` | ASC language conformance suite |
+| `legacy-tests/` | ASC examples adapted from the original test suite |
+| `archive/` | Historical ASC material |
+
+The legacy examples use the current `procedure main()` entry syntax
+and explicit declarations for block-bound row selectors. They run
+separately from the conformance suite. Some still expose gaps in
+index-reduction access and CPU support for multiple associations.
 
 ## Dump an AST
 
@@ -7,7 +39,7 @@ Run the compiler front end with Python 3.10 or later. If your default
 `python3` is older, use a versioned executable such as `python3.14`.
 
 ```sh
-python3 compiler/ascc.py --dump-ast compiler/example.asc
+python3 src/compiler/ascc.py --dump-ast src/compiler/example.asc
 ```
 
 An ASC v0.1 program starts execution in `procedure main()`, whose body
@@ -17,36 +49,35 @@ check the source without printing the AST.
 ## Build and test the CPU runtime
 
 ```sh
-make -C runtime
-make -C runtime test
+make -C src/runtime
+make -C src/runtime test
 ```
 
-The build produces `runtime/build/libasc_cpu.a`. The test target runs the
-C tests, links the hand-written LLVM demo against the archive, and compiles
-and runs the ASC search, parallel `if`, row allocation, release, and multiple-field examples.
-If needed, set `PYTHON=python3.14` on the test command.
+The build puts the archive and object files in `src/runtime/lib/`. The public
+header is in `src/runtime/include/`, and the C test executables are built directly
+in `src/runtime/`. The test target runs the direct C runtime checks and reports
+each result. Terminal output uses color unless `NO_COLOR` is set.
 
 To compile the ASC example directly, run:
 
 ```sh
-python3 compiler/ascc.py --target=cpu \
-  -o /tmp/asc-search.ll --exe /tmp/asc-search runtime/tests/cpu_search.asc
+bin/ascc --target=cpu \
+  -o /tmp/asc-search.ll --exe /tmp/asc-search tests/run/cpu_search.asc
 /tmp/asc-search
 ```
 
-This prototype supports one or more integer fields in one association
-with room for 1,024 rows. The association
-starts empty. The runtime allocates rows as execution reaches each
-`allocate` block, including inside literal-bound scalar `for` loops and
-parallel `if` branches. Row initializers can use integer literals or the
-current loop counter. Native lowering also covers masked integer arithmetic,
-bitwise operators, integer comparisons and Boolean mask expressions, release,
-`any`, `setscope`, and parallel `if` alternatives. Integer counts and value
-reductions can be printed through `writeln(stdout, ...)` with an unused status
-result.
+The CPU backend supports scalar programs and programs with one association
+of up to 1,024 rows. Native lowering includes scalar arrays, procedure calls,
+masked expressions, responder selection and iteration, reductions, and scalar
+and collective stream I/O.
 
-The runtime API also provides indexed access, responder selection, and real
-and string field primitives. The compiler's native subset does not yet expose
-all of these operations. Run `make -C runtime frontend-test` for the full
-source corpus's syntax and semantic checks. Run `make -C runtime conformance`
-to see which source programs still require native lowering.
+## Test the compiler and language
+
+| Command from the repository root | What it checks |
+|---|---|
+| `make -C tests PYTHON=python3.14 test` | Compiles valid ASC programs to LLVM IR, links them with the CPU runtime, and verifies output and runtime errors. Also checks compiler rejection of invalid programs. |
+| `make -C tests PYTHON=python3.14 frontend-test` | Checks syntax and semantics through the compiler's `--check` mode. |
+
+Both commands report each case and show totals by category. Set
+`NO_COLOR=1` for plain output. See the [test suite guide](tests/README.md)
+for fixture conventions and coverage.

@@ -263,39 +263,39 @@ floating-point semantics before fusing. Measure memory traffic and launch
 overhead against the reference path.
 
 \section{Backend linking}
-The archives share a proposed C ABI. Sequential emulation uses
-\texttt{--target=cpu}. Host vector execution on Intel, AMD, and Apple
-Silicon uses \texttt{--target=cpu-simd}. The \texttt{--target=gpu} option
-initially selects NVIDIA CUDA. These commands illustrate a future driver
-contract.
+The current driver supports \texttt{--target=cpu}. It emits LLVM IR,
+builds the CPU runtime as needed, and invokes Clang to link the executable.
 \begin{lstlisting}
-asc --target=cpu example.asc -o cpu.ll
-clang++ cpu.ll libasc_cpu.a -o example-cpu
+bin/ascc --target=cpu tests/run/cpu_search.asc -o cpu.ll --exe example-cpu
 ./example-cpu
-
-asc --target=cpu-simd example.asc -o simd.ll
-clang++ simd.ll libasc_simd.a -o example-simd
-./example-simd
 \end{lstlisting}
 
-Link \texttt{libasc\_gpu.a} with the CUDA runtime and any required CUDA
-libraries and device-link step, according to how the archive was built.
-The driver could eventually link the selected runtime automatically for
-\verb|asc --target=cpu example.asc -o example|, with
-\verb|--emit-llvm| stopping at LLVM IR.
+The planned \texttt{cpu-simd} backend targets host vector execution on
+Intel, AMD, and Apple Silicon. The planned \texttt{gpu} backend initially
+targets NVIDIA CUDA. A CUDA runtime archive may require CUDA libraries
+and a device-link step.
 
 \section{Repository and roadmap}
 Keep frontend modules for tokenization, parsing, AST, symbols, semantic
 analysis, ASC IR, optimization, and LLVM code generation under
-\texttt{compiler/}. The \texttt{runtime/} skeleton contains
+\texttt{src/compiler/}. The \texttt{src/runtime/} skeleton contains
 \texttt{include/}, \texttt{common/}, \texttt{cpu/}, \texttt{cpu-simd/},
 \texttt{gpu/}, and \texttt{tests/}.
 
-Place the proposed ABI header in \texttt{runtime/include/}. Add the planned
-\texttt{CMakeLists.txt} to \texttt{runtime/}. Keep ASC conformance programs in the top-level
-\texttt{tests/} and exercise the runtime with small C++ clients in
-\texttt{runtime/tests/}. Historical programs live in \texttt{legacy-test/}
-and \texttt{archive/}.
+The public ABI header lives in \texttt{src/runtime/include/}. The runtime
+Makefile puts the CPU archive and object files in \texttt{src/runtime/lib/}
+and the test executables directly in \texttt{src/runtime/}.
+
+The first command exercises the runtime API directly with C programs
+from \texttt{src/runtime/tests/}. The second compiles ASC through LLVM IR,
+links the CPU runtime, and checks executable output and diagnostics.
+\begin{lstlisting}
+make -C src/runtime test
+make -C tests PYTHON=python3.14 test
+\end{lstlisting}
+The compiler suite also checks rejection of invalid programs. Use
+\texttt{frontend-test} in the same Makefile for syntax and semantics alone.
+Historical programs live in \texttt{legacy-tests/} and \texttt{archive/}.
 \begin{center}
 \begin{tikzpicture}[node distance=4mm]
 \node[box] (a) {Scalar LLVM\\path};

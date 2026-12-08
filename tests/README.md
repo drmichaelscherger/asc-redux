@@ -1,14 +1,22 @@
 # ASC v0.1 conformance programs
 
-These programs were written from the [ASC v0.1 specification](../docs/ASC-Language-Specification-v0.1.md). Each source is a standalone compilation unit. Use `make -C runtime frontend-test` for syntax and semantic checks, and `make -C runtime conformance` to attempt native execution. The latter reports unsupported code generation as a failure. Use `make -C runtime test` for the supported CPU subset and direct runtime tests. Set `PYTHON=python3.14` if the default `python3` is older than 3.10.
+Each ASC source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics, or `make -C tests frontend-test` for syntax and semantic checks. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
 
 | Directory | Expected outcome |
 |---|---|
 | `run/` | Compiles, exits successfully, and matches the sibling `.stdout` file. Use the sibling `.stdin` file when present and empty standard input otherwise. |
 | `reject/` | Fails compilation with a diagnostic for the condition named by the file. Specific diagnostic wording is implementation-defined. |
-| `fatal/` | Compiles, then reports a run-time diagnostic and exits with failure. The final `"UNREACHABLE"` line must never be printed. |
+| `fatal/` | Compiles, then reports a run-time diagnostic and exits with failure. The final `"UNREACHABLE"` line must never be printed. When a sibling `.stderr` exists, require an exact diagnostic, exit status 1, and empty stdout. |
 
 Run each program in a fresh working directory. `files_and_append` and `evaluation_order` each create a file in that directory. Normalize the implementation's line terminators to LF before comparing output. In `collective_streams` and `collective_eof`, compare the first two lines as an unordered pair and compare the remaining lines in order. No other test relies on a particular association visitation order. Apply the same expectations to each available backend.
+
+The native runner invokes `src/compiler/ascc.py --target=cpu`. The driver emits LLVM IR and uses Clang to link each executable against `src/runtime/lib/libasc_cpu.a`. A nonzero suite exit status means at least one case failed. The frontend-only target uses `--check` and skips native compilation and execution. The runtime Makefile's `conformance` and `frontend-test` targets delegate to these compiler test targets.
+
+`run/null.asc` checks that an empty entry procedure compiles, links, exits successfully, and emits no output. Its `null.stdout` fixture is intentionally empty.
+
+## Direct runtime checks
+
+The C suite exercises context setup, association allocation and reuse, nested responder masks, arithmetic, reductions, and runtime diagnostics through the public runtime API. The Makefile builds the test executables in `src/runtime/` and places the archive and object files in `src/runtime/lib/`.
 
 ## Coverage map
 

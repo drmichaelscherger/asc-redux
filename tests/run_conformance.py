@@ -1,6 +1,7 @@
 """Check the ASC v0.1 source corpus through the compiler's public CLI."""
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPILER = ROOT / "compiler" / "ascc.py"
+COMPILER = ROOT / "src" / "compiler" / "ascc.py"
 
 
 def run_command(command, directory, input_data=""):
@@ -45,6 +46,14 @@ def check_case(source: Path, category: str, frontend_only: bool) -> str | None:
             input_path.read_text(encoding="utf-8") if input_path.exists() else "",
         )
         if category == "fatal":
+            diagnostic = source.with_suffix(".stderr")
+            if diagnostic.is_file():
+                expected = diagnostic.read_text(encoding="utf-8")
+                if result.returncode != 1 or result.stdout or result.stderr != expected:
+                    return (f"expected exit 1, empty stdout and stderr {expected!r}; "
+                            f"received exit {result.returncode}, stdout {result.stdout!r} "
+                            f"and stderr {result.stderr!r}")
+                return None
             if result.returncode <= 0 or not result.stderr.strip() or "UNREACHABLE" in result.stdout:
                 return "expected a runtime diagnostic, failure status, and no UNREACHABLE output"
             return None
@@ -67,8 +76,21 @@ def main() -> int:
     parser.add_argument("--frontend-only", action="store_true",
                         help="check accept/reject behavior without generating executables")
     args = parser.parse_args()
-    failed = 0
-    for category in ("run", "fatal", "reject"):
+    color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    pass_label = "\033[32mPASS\033[0m" if color else "PASS"
+    fail_label = "\033[31mFAIL\033[0m" if color else "FAIL"
+    sections = {
+        "run": "Programs that should compile and run",
+        "fatal": "Programs that should report runtime errors",
+        "reject": "Programs the compiler should reject",
+    }
+    if args.frontend_only:
+        sections["run"] = "Runnable programs the frontend should accept"
+        sections["fatal"] = "Runtime-error programs the frontend should accept"
+    print("ASC frontend checks" if args.frontend_only else "ASC native conformance (CPU)")
+    total_passed = total = 0
+    for category, title in sections.items():
+        print(f"\n=== {title} ({category}/) ===")
         cases = sorted((ROOT / "tests" / category).glob("*.asc"))
         passed = 0
         for source in cases:
@@ -77,12 +99,18 @@ def main() -> int:
             except (OSError, subprocess.TimeoutExpired) as exc:
                 error = str(exc)
             if error:
-                print(f"FAIL {category}/{source.name}: {error}", file=sys.stderr)
-                failed += 1
+                print(f"{fail_label}  {source.name}")
+                for line in error.splitlines():
+                    print(f"      {line}")
             else:
+                print(f"{pass_label}  {source.name}")
                 passed += 1
-        print(f"{category}: {passed}/{len(cases)} passed", flush=True)
-    return int(failed != 0)
+        total_passed += passed
+        total += len(cases)
+        print(f"{category}: {passed}/{len(cases)} passed")
+    status = pass_label if total_passed == total else fail_label
+    print(f"\n{status}  Total: {total_passed}/{total} passed")
+    return int(total_passed != total)
 
 
 if __name__ == "__main__":
