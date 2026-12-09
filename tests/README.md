@@ -1,6 +1,6 @@
 # ASC v0.1 conformance programs
 
-Each ASC source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics, or `make -C tests frontend-test` for syntax and semantic checks. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
+Each ASC source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics, or `make -C tests frontend-test` for syntax and semantic checks. Run `make -C tests legacy-test` to compile and run the adapted programs in `legacy-tests/` against their expected output. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
 
 | Directory | Expected outcome |
 |---|---|
@@ -33,8 +33,9 @@ The C suite exercises context setup, association allocation and reuse, nested re
 | Mathematical, character and conversion built-ins, scalar/parallel mode propagation, responder counts and value reductions | `builtins`, `value_reductions`, and the corresponding fatal tests |
 | Standard input and output, stream inquiries, files, transactional scalar reads, collective transfers, failure handling and output formatting | `scalar_streams`, `eof_and_eoln`, `files_and_append`, `collective_streams`, `collective_eof` |
 
+The legacy suite covers projection through indexes returned by `mindex`, `maxdex`, and `nthdex` in `masked_reductions_return_values_and_row_indexes.asc`. It also exercises allocation, nested selection, and collective I/O across multiple associations.
+
 ## Specification boundaries
 
-- Section 8 gives `mindex`, `maxdex`, and `nthdex` signatures. Appendix C.5 limits row projection to indices bound by enclosing selection constructs (with allocation separately defined in §9.2), and no production binds a reduction result for projection. A portable source program cannot verify which row these functions select until that syntax is specified.
 - Text output verifies `nan`. Checking the canonical NaN bit pattern requires observing the compiler or runtime representation because ASC has no `real` bit-reinterpretation operation.
 - Reserved spellings without productions, such as `stack` and `ifany`, have no positive syntax tests. Allocation failure and host I/O errors that depend on resource exhaustion require fault injection or a documented implementation limit.

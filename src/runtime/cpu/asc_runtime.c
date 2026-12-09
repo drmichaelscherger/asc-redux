@@ -28,7 +28,9 @@ struct asc_saved_mask {
 struct asc_context {
     size_t num_pes;
     int64_t *row_indices;
+    uint64_t *row_associations;
     uint64_t next_generation;
+    uint64_t next_association;
     asc_field *fields;
     struct asc_saved_mask *saved_masks;
     uint8_t responders[];
@@ -50,7 +52,10 @@ asc_context *asc_init_empty(int64_t num_pes)
     ctx->fields = NULL;
     ctx->saved_masks = NULL;
     ctx->row_indices = malloc(ctx->num_pes * sizeof(*ctx->row_indices));
-    if (ctx->row_indices == NULL) {
+    ctx->row_associations = calloc(ctx->num_pes, sizeof(*ctx->row_associations));
+    if (ctx->row_indices == NULL || ctx->row_associations == NULL) {
+        free(ctx->row_associations);
+        free(ctx->row_indices);
         free(ctx);
         return NULL;
     }
@@ -58,6 +63,7 @@ asc_context *asc_init_empty(int64_t num_pes)
         ctx->row_indices[pe] = -1;
     }
     ctx->next_generation = 1;
+    ctx->next_association = 1;
     memset(ctx->responders, 0, ctx->num_pes);
     return ctx;
 }
@@ -74,7 +80,16 @@ asc_context *asc_init(int64_t num_pes)
     return ctx;
 }
 
-static int64_t try_allocate_row(asc_context *ctx)
+uint64_t asc_new_association(asc_context *ctx)
+{
+    if (ctx->next_association == 0) {
+        fputs("ASC runtime error: association identifiers exhausted\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    return ctx->next_association++;
+}
+
+static int64_t try_allocate_row(asc_context *ctx, uint64_t association)
 {
     size_t pe = 0;
     while (pe < ctx->num_pes && ctx->row_indices[pe] >= 0) {
@@ -99,19 +114,25 @@ static int64_t try_allocate_row(asc_context *ctx)
             field->values[pe] = 0;
         }
     }
+    ctx->row_associations[pe] = association;
     ctx->row_indices[pe] = index;
     return index;
 }
 
-int64_t asc_allocate_row(asc_context *ctx)
+int64_t asc_allocate_association_row(asc_context *ctx, uint64_t association)
 {
-    int64_t row = try_allocate_row(ctx);
+    int64_t row = try_allocate_row(ctx, association);
     if (row < 0) {
         fputs(row == -1 ? "ASC runtime error: association capacity exhausted\n"
                         : "ASC runtime error: association indices exhausted\n", stderr);
         exit(EXIT_FAILURE);
     }
     return row;
+}
+
+int64_t asc_allocate_row(asc_context *ctx)
+{
+    return asc_allocate_association_row(ctx, 0);
 }
 
 void asc_finalize(asc_context *ctx)
@@ -127,6 +148,7 @@ void asc_finalize(asc_context *ctx)
         ctx->saved_masks = saved->next;
         free(saved);
     }
+    free(ctx->row_associations);
     free(ctx->row_indices);
     free(ctx);
 }
@@ -176,6 +198,20 @@ void asc_read_occupancy(const asc_context *ctx, asc_field *dst)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         dst->values[pe] = ctx->row_indices[pe] >= 0;
+    }
+}
+
+void asc_read_association_occupancy(const asc_context *ctx, asc_field *dst, uint64_t association)
+{
+    for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
+        dst->values[pe] = ctx->row_indices[pe] >= 0 && ctx->row_associations[pe] == association;
+    }
+}
+
+void asc_mask_association(asc_context *ctx, uint64_t association)
+{
+    for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
+        ctx->responders[pe] &= ctx->row_associations[pe] == association;
     }
 }
 
@@ -473,6 +509,22 @@ static void release_slot(asc_context *ctx, size_t pe)
     for (struct asc_saved_mask *saved = ctx->saved_masks; saved != NULL;
          saved = saved->next) {
         saved->responders[pe] = 0;
+    }
+}
+
+void asc_drop_association(asc_context *ctx, uint64_t association)
+{
+    for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
+        if (ctx->row_indices[pe] >= 0 && ctx->row_associations[pe] == association) {
+            release_slot(ctx, pe);
+        }
+    }
+}
+
+void asc_remove_responder(asc_context *ctx, int64_t row)
+{
+    if (row >= 0) {
+        ctx->responders[checked_slot(ctx, row)] = 0;
     }
 }
 
@@ -1550,7 +1602,8 @@ static int record_byte(FILE *file)
     return byte;
 }
 
-int asc_collective_read(asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items)
+int asc_collective_read_association(asc_context *ctx, int64_t handle, size_t count,
+                                    const asc_io_item *items, uint64_t association)
 {
     FILE *file = find_stream(handle, 1);
     if (file == NULL) {
@@ -1583,7 +1636,7 @@ int asc_collective_read(asc_context *ctx, int64_t handle, size_t count, const as
         }
         byte = record_byte(file);
         int complete = parsed == count && (byte == EOF || byte == '\r' || byte == '\n') && !ferror(file);
-        int64_t row = complete ? try_allocate_row(ctx) : -1;
+        int64_t row = complete ? try_allocate_row(ctx, association) : -1;
         if (row < 0) {
             for (size_t i = 0; i < parsed; ++i) {
                 if (items[i].kind == ASC_IO_STRING) {
@@ -1609,13 +1662,22 @@ int asc_collective_read(asc_context *ctx, int64_t handle, size_t count, const as
     return success && !ferror(file);
 }
 
-int asc_collective_write(const asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items)
+int asc_collective_read(asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items)
+{
+    return asc_collective_read_association(ctx, handle, count, items, 0);
+}
+
+int asc_collective_write_association(const asc_context *ctx, int64_t handle, size_t count,
+                                     const asc_io_item *items, uint64_t association)
 {
     FILE *file = find_stream(handle, 0);
     if (file == NULL) {
         return 0;
     }
     for (int64_t row = asc_next_active(ctx, -1); row >= 0; row = asc_next_active(ctx, row)) {
+        if (association != 0 && ctx->row_associations[checked_slot(ctx, row)] != association) {
+            continue;
+        }
         for (size_t i = 0; i < count; ++i) {
             int64_t bits = asc_load_index_i64(ctx, items[i].address, row);
             if (i != 0 && fputc(' ', file) == EOF) {
@@ -1638,6 +1700,11 @@ int asc_collective_write(const asc_context *ctx, int64_t handle, size_t count, c
         }
     }
     return 1;
+}
+
+int asc_collective_write(const asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items)
+{
+    return asc_collective_write_association(ctx, handle, count, items, 0);
 }
 
 void asc_restore_cpu_mask(asc_context *ctx)

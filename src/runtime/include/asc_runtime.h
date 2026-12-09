@@ -24,6 +24,10 @@ asc_context *asc_init_empty(int64_t num_pes);
  * Capacity exhaustion prints a diagnostic and exits.
  */
 int64_t asc_allocate_row(asc_context *ctx);
+uint64_t asc_new_association(asc_context *ctx);
+void asc_drop_association(asc_context *ctx, uint64_t association);
+void asc_remove_responder(asc_context *ctx, int64_t row);
+int64_t asc_allocate_association_row(asc_context *ctx, uint64_t association);
 
 /* Release the context, its saved responder sets, and any remaining fields. */
 void asc_finalize(asc_context *ctx);
@@ -40,6 +44,8 @@ void asc_activate_all(asc_context *ctx);
 
 /* Copy row occupancy as logical values into dst without changing responders. */
 void asc_read_occupancy(const asc_context *ctx, asc_field *dst);
+void asc_read_association_occupancy(const asc_context *ctx, asc_field *dst, uint64_t association);
+void asc_mask_association(asc_context *ctx, uint64_t association);
 
 /* Save and restore responder sets in last-in, first-out order.
  * Restore leaves field values intact. A save allocation failure or
@@ -128,6 +134,12 @@ int asc_stream_close(int64_t handle);
 int asc_stream_inquiry(int line);
 int asc_stream_write(int64_t handle, int line, size_t count, const asc_io_item *items);
 int asc_stream_read(int64_t handle, int line, size_t count, const asc_io_item *items);
+int asc_collective_read(asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items);
+int asc_collective_write(const asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items);
+int asc_collective_read_association(asc_context *ctx, int64_t handle, size_t count,
+                                    const asc_io_item *items, uint64_t association);
+int asc_collective_write_association(const asc_context *ctx, int64_t handle, size_t count,
+                                     const asc_io_item *items, uint64_t association);
 
 /* All field operations below affect only current responders. */
 void asc_compare_i64(asc_context *ctx, const asc_field *lhs, const asc_field *rhs,

@@ -66,18 +66,19 @@ bin/ascc --target=cpu \
 /tmp/asc-search
 ```
 
-The CPU backend supports scalar programs and programs with one association
-of up to 1,024 rows. Native lowering includes scalar arrays, procedure calls,
-masked expressions, responder selection and iteration, reductions, and scalar
-and collective stream I/O.
+The CPU backend supports scalar programs and programs with multiple
+associations sharing a pool of 1,024 rows. Native lowering includes scalar
+arrays, procedure calls, masked expressions, responder selection and iteration,
+value and index reductions, and scalar and collective stream I/O.
 
 ## Test the compiler and language
 
 | Command from the repository root | What it checks |
 |---|---|
 | `make -C tests PYTHON=python3.14 test` | Compiles valid ASC programs to LLVM IR, links them with the CPU runtime, and verifies output and runtime errors. Also checks compiler rejection of invalid programs. |
+| `make -C tests PYTHON=python3.14 legacy-test` | Compiles and runs the adapted historical programs and compares their output against the fixtures. |
 | `make -C tests PYTHON=python3.14 frontend-test` | Checks syntax and semantics through the compiler's `--check` mode. |
 
-Both commands report each case and show totals by category. Set
+The commands report each case and show totals by category. Set
 `NO_COLOR=1` for plain output. See the [test suite guide](tests/README.md)
 for fixture conventions and coverage.

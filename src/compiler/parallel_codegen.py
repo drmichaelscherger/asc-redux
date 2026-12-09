@@ -16,7 +16,11 @@ RUNTIME = {
     "asc_restore_fields": ("void", "ptr, ptr"),
     "asc_mask_checkpoint": ("ptr", "ptr"),
     "asc_unwind_masks": ("void", "ptr, ptr"),
-    "asc_allocate_row": ("i64", "ptr"),
+    "asc_new_association": ("i64", "ptr"),
+    "asc_drop_association": ("void", "ptr, i64"),
+    "asc_restore_responders": ("void", "ptr"),
+    "asc_remove_responder": ("void", "ptr, i64"),
+    "asc_allocate_association_row": ("i64", "ptr, i64"),
     "asc_release_responders": ("void", "ptr"),
     "asc_save_responders": ("void", "ptr"),
     "asc_restore_cpu_mask": ("void", "ptr"),
@@ -25,7 +29,8 @@ RUNTIME = {
     "asc_compare_scalar_i64": ("void", "ptr, ptr, i64, i32"),
     "asc_assign_i64": ("void", "ptr, ptr, ptr"),
     "asc_broadcast_i64": ("void", "ptr, ptr, i64"),
-    "asc_read_occupancy": ("void", "ptr, ptr"),
+    "asc_read_association_occupancy": ("void", "ptr, ptr, i64"),
+    "asc_mask_association": ("void", "ptr, i64"),
     "asc_load_index_i64": ("i64", "ptr, ptr, i64"),
     "asc_store_index_i64": ("void", "ptr, ptr, i64, i64"),
     "asc_next_active": ("i64", "ptr, i64"),
@@ -42,8 +47,8 @@ RUNTIME = {
     "asc_reduce_index_i64": ("i64", "ptr, ptr, i32, i64"),
     "asc_reduce_index_f64": ("i64", "ptr, ptr, i32, i64"),
     "asc_reduce_index_pointer": ("i64", "ptr, ptr, i32, i64"),
-    "asc_collective_read": ("i32", "ptr, i64, i64, ptr"),
-    "asc_collective_write": ("i32", "ptr, i64, i64, ptr"),
+    "asc_collective_read_association": ("i32", "ptr, i64, i64, ptr, i64"),
+    "asc_collective_write_association": ("i32", "ptr, i64, i64, ptr, i64"),
 }
 
 
@@ -56,10 +61,10 @@ class ParallelEmitter(ScalarEmitter):
             for declaration in unit.declarations
             if isinstance(declaration, ast.AssociationDeclaration)
         ]
-        if len(associations) != 1:
-            raise NotImplementedError("CPU code generation currently requires one association")
-        self.association = associations[0].name
-        self.association_symbol = checked.bindings[id(associations[0])]
+        self.association_ids = {
+            id(checked.bindings[id(declaration)]): number
+            for number, declaration in enumerate(associations, 1)
+        }
         self.fields: dict[str, tuple[str, str, tuple[int, ...]]] = {}
         self.indices: dict[str, str] = {}
         self.operands: dict[int, str] = {}
@@ -83,8 +88,11 @@ class ParallelEmitter(ScalarEmitter):
 
     def start_routine(self, unit: ast.TopLevelUnit) -> None:
         self.fields = {}
-        self.occupancy_field: str | None = None
+        self.occupancy_fields: dict[str, str] = {}
+        self.associations: dict[str, str] = {}
+        self.association_handles: dict[int, str] = {}
         self.indices = {}
+        self.index_slots: dict[str, str] = {}
         self.operands = {}
         self.prologue_fields = []
         self.main = isinstance(unit, ast.MainProgram)
@@ -100,10 +108,20 @@ class ParallelEmitter(ScalarEmitter):
                 "  %masks.base = call ptr @asc_mask_checkpoint(ptr %ctx)",
             ])
 
+        for declaration in unit.declarations:
+            if isinstance(declaration, ast.AssociationDeclaration):
+                key = id(self.checked.bindings[id(declaration)])
+                handle = f"%association{self.association_ids[key]}"
+                self.entry_allocations.append(f"  {handle} = call i64 @asc_new_association(ptr %ctx)")
+                self.associations[declaration.name] = handle
+                self.association_handles[key] = handle
+
     def finish_routine(self) -> None:
         if self.main:
             self.context_call("asc_finalize")
         else:
+            for handle in self.associations.values():
+                self.context_call("asc_drop_association", f"i64 {handle}")
             self.context_call("asc_unwind_masks", "ptr %masks.base")
             self.context_call("asc_restore_fields", "ptr %fields.base")
 
@@ -133,7 +151,7 @@ class ParallelEmitter(ScalarEmitter):
             if (parameter.by_reference and isinstance(argument, ast.Subscript)
                     and argument.name in self.fields):
                 kind, field = self.field_address(argument)
-                row = self.indices[argument.indices[0].name]
+                row = self.index_row(argument.indices[0].name)
                 address = self.context_call(
                     "asc_cpu_element_address", f"ptr {field}", f"i64 {row}", f"i32 {IO_TYPES[kind]}"
                 )
@@ -149,7 +167,11 @@ class ParallelEmitter(ScalarEmitter):
     def bind_storage(self, declaration: ast.VariableDeclaration, storage: ValueType) -> None:
         if storage.mode == "scalar":
             super().bind_storage(declaration, storage)
-        elif storage.name != "index" and self.checked.declarations[id(declaration)] is not self.association_symbol:
+        elif storage.name == "index":
+            slot = self.entry_slot("i64")
+            self.entry_allocations.append(f"  store i64 -1, ptr {slot}")
+            self.index_slots[declaration.name] = slot
+        elif id(self.checked.declarations[id(declaration)]) not in self.association_ids:
             kind = LLVM_TYPES[storage.name]
             if storage.dimensions:
                 count = prod(storage.dimensions)
@@ -161,12 +183,19 @@ class ParallelEmitter(ScalarEmitter):
                 field = self.new_field()
             self.fields[declaration.name] = kind, field, storage.dimensions
 
+    def index_row(self, name: str) -> str:
+        if name in self.indices:
+            return self.indices[name]
+        return self.instruction(f"load i64, ptr {self.index_slots[name]}")
+
     def field_address(self, reference: ast.ParallelField | ast.Subscript) -> tuple[str, str]:
-        if self.checked.bindings[id(reference)] is self.association_symbol:
-            if self.occupancy_field is None:
-                self.occupancy_field = self.new_field()
-            self.context_call("asc_read_occupancy", f"ptr {self.occupancy_field}")
-            return "i1", self.occupancy_field
+        association = self.association_handles.get(id(self.checked.bindings[id(reference)]))
+        if association is not None:
+            if association not in self.occupancy_fields:
+                self.occupancy_fields[association] = self.new_field()
+            field = self.occupancy_fields[association]
+            self.context_call("asc_read_association_occupancy", f"ptr {field}", f"i64 {association}")
+            return "i1", field
         kind, field, dimensions = self.fields[reference.name]
         if dimensions:
             indices = reference.indices if isinstance(reference, ast.ParallelField) else reference.indices[1:]
@@ -279,7 +308,14 @@ class ParallelEmitter(ScalarEmitter):
     def mask_field(self, field: str, expected: bool = True) -> None:
         self.context_call("asc_compare_scalar_i64", f"ptr {field}", f"i64 {int(expected)}", "i32 0")
 
+    def mask_expression_association(self, expression: ast.Expression) -> None:
+        associations = self.checked.expression_associations[id(expression)]
+        if len(associations) == 1:
+            association = self.association_handles[next(iter(associations))]
+            self.context_call("asc_mask_association", f"i64 {association}")
+
     def mask_condition(self, expression: ast.Expression) -> None:
+        self.mask_expression_association(expression)
         evaluate, done = self.labels("condition", "evaluate", "done")
         self.branch(self.any_responders(), evaluate, done)
         self.start_block(evaluate)
@@ -288,6 +324,8 @@ class ParallelEmitter(ScalarEmitter):
         self.start_block(done)
 
     def assign_field(self, target: ast.ParallelField, expression: ast.Expression) -> None:
+        self.context_call("asc_save_responders")
+        self.mask_expression_association(target)
         evaluate, done = self.labels("assign", "evaluate", "done")
         self.branch(self.any_responders(), evaluate, done)
         self.start_block(evaluate)
@@ -302,6 +340,7 @@ class ParallelEmitter(ScalarEmitter):
             self.context_call("asc_broadcast_i64", f"ptr {field}", f"i64 {bits}")
         self.jump(done)
         self.start_block(done)
+        self.context_call("asc_restore_cpu_mask")
 
     def any_responders(self) -> str:
         count = self.context_call("asc_any_responders")
@@ -342,7 +381,7 @@ class ParallelEmitter(ScalarEmitter):
             return self.operands[id(expression)]
         match expression:
             case ast.FunctionCall("read" | "write" as name, (handle, ast.Name(association), *fields)) if (
-                association == self.association
+                association in self.associations
             ):
                 stream = self.expression(handle)
                 items = self.entry_slot(f"[{len(fields)} x {{ i32, ptr }}]")
@@ -350,13 +389,14 @@ class ParallelEmitter(ScalarEmitter):
                     kind, field = self.field_address(reference)
                     self.store_io_item(items, index, kind, field)
                 return self.io_status(
-                    f"@asc_collective_{name}(ptr %ctx, i64 {stream}, i64 {len(fields)}, ptr {items})"
+                    f"@asc_collective_{name}_association(ptr %ctx, i64 {stream}, i64 {len(fields)}, "
+                    f"ptr {items}, i64 {self.associations[association]})"
                 )
             case ast.Subscript(name, (ast.Name(selector), *rest)) if (
-                name in self.fields or self.checked.bindings[id(expression)] is self.association_symbol
+                name in self.fields or id(self.checked.bindings[id(expression)]) in self.association_ids
             ):
                 kind, field = self.field_address(expression)
-                return self.load_row(kind, field, self.indices[selector])
+                return self.load_row(kind, field, self.index_row(selector))
             case ast.FunctionCall("count", (condition,)):
                 self.context_call("asc_save_responders")
                 self.mask_condition(condition)
@@ -366,33 +406,41 @@ class ParallelEmitter(ScalarEmitter):
             case ast.FunctionCall(name, (operand, *rest)) if name in (
                 "minval", "maxval", "nthval", "mindex", "maxdex", "nthdex"
             ):
+                position = self.expression(rest[0]) if rest else "0"
+                self.context_call("asc_save_responders")
+                self.mask_expression_association(operand)
                 field = self.parallel_expression(operand)
                 kind = self.expression_kind(operand)
                 operation = {"minval": 0, "mindex": 0, "maxval": 1, "maxdex": 1,
                              "nthval": 2, "nthdex": 2}[name]
-                position = self.expression(rest[0]) if rest else "0"
                 prefix = "asc_reduce_index" if name.endswith("dex") else "asc_reduce"
                 suffix = {"ptr": "string_pointer", "double": "f64", "i64": "i64"}[kind]
                 if kind == "ptr" and name.endswith("dex"):
                     suffix = "pointer"
-                return self.context_call(f"{prefix}_{suffix}", f"ptr {field}", f"i32 {operation}", f"i64 {position}")
+                result = self.context_call(f"{prefix}_{suffix}", f"ptr {field}", f"i32 {operation}", f"i64 {position}")
+                self.context_call("asc_restore_cpu_mask")
+                return result
             case _:
                 return super().expression(expression)
 
     def statements(self, statements: ast.StatementBlock) -> bool:
         for statement in statements:
             match statement:
-                case ast.Allocate(index, _, body):
+                case ast.Allocate(index, association, body):
                     self.context_call("asc_save_responders")
-                    row = self.context_call("asc_allocate_row")
+                    row = self.context_call("asc_allocate_association_row", f"i64 {self.associations[association]}")
                     if self.indexed_body(index, row, body):
                         return True
                     self.context_call("asc_restore_cpu_mask")
-                case ast.Release(condition, _):
+                case ast.Release(condition, association):
                     self.context_call("asc_save_responders")
+                    self.context_call("asc_mask_association", f"i64 {self.associations[association]}")
                     self.mask_condition(condition)
                     self.context_call("asc_release_responders")
                     self.context_call("asc_restore_cpu_mask")
+                case ast.Assignment(ast.ParallelField(name, _), expression) if name in self.index_slots:
+                    row = self.expression(expression)
+                    self.lines.append(f"  store i64 {row}, ptr {self.index_slots[name]}")
                 case ast.Assignment(ast.ParallelField() as target, expression):
                     self.assign_field(target, expression)
                 case ast.Assignment(ast.Subscript(name, (ast.Name(selector), *rest)) as target, expression) if (
@@ -400,7 +448,7 @@ class ParallelEmitter(ScalarEmitter):
                 ):
                     kind, field = self.field_address(target)
                     value = self.converted_expression(expression, kind)
-                    self.save_row(kind, field, self.indices[selector], value)
+                    self.save_row(kind, field, self.index_row(selector), value)
                 case ast.SetScope(condition, body):
                     self.context_call("asc_save_responders")
                     self.mask_condition(condition)
@@ -426,11 +474,15 @@ class ParallelEmitter(ScalarEmitter):
                     self.selected_body(index, row, body, alternative)
                 case ast.Next(index, field, body, alternative):
                     self.context_call("asc_save_responders")
+                    self.context_call("asc_save_responders")
+                    self.mask_expression_association(field)
                     if self.expression_kind(field) == "i1":
                         flags = self.parallel_expression(field)
                         row = self.context_call("asc_take_logical_responder", f"ptr {flags}")
                     else:
                         row = self.context_call("asc_take_responder")
+                    self.context_call("asc_restore_responders")
+                    self.context_call("asc_remove_responder", f"i64 {row}")
                     if self.selected_body(index, row, body, alternative):
                         return True
                     self.context_call("asc_restore_cpu_mask")
@@ -505,11 +557,11 @@ class ParallelEmitter(ScalarEmitter):
 
     def responder_for(self, index: str, condition: ast.Expression, body: ast.StatementBlock,
                       alternative: ast.ElseNany | None) -> None:
-        incoming = self.parallel_expression(condition)
         snapshot = self.new_field()
-        self.context_call("asc_assign_i64", f"ptr {snapshot}", f"ptr {incoming}")
+        self.context_call("asc_broadcast_i64", f"ptr {snapshot}", "i64 0")
         self.context_call("asc_save_responders")
-        self.mask_field(snapshot)
+        self.mask_condition(condition)
+        self.context_call("asc_broadcast_i64", f"ptr {snapshot}", "i64 1")
         nonempty = self.any_responders()
         self.context_call("asc_restore_cpu_mask")
         run, empty, done = self.labels("pfor", "run", "empty", "done")

@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: all test frontend-test clean
+.PHONY: all test frontend-test legacy-test clean
 all: test
 
 test:
@@ -8,6 +8,9 @@ test:
 
 frontend-test:
 	@$(PYTHON) -u run_conformance.py --frontend-only
+
+legacy-test:
+	@$(PYTHON) -u run_conformance.py --legacy
 
 # The runner removes its temporary LLVM IR and executables after each case.
 clean:

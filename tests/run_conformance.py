@@ -75,6 +75,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--frontend-only", action="store_true",
                         help="check accept/reject behavior without generating executables")
+    parser.add_argument("--legacy", action="store_true",
+                        help="check the adapted historical programs")
     args = parser.parse_args()
     color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
     pass_label = "\033[32mPASS\033[0m" if color else "PASS"
@@ -87,11 +89,16 @@ def main() -> int:
     if args.frontend_only:
         sections["run"] = "Runnable programs the frontend should accept"
         sections["fatal"] = "Runtime-error programs the frontend should accept"
+    if args.legacy:
+        sections = {"legacy-tests": "Adapted historical programs"}
     print("ASC frontend checks" if args.frontend_only else "ASC native conformance (CPU)")
     total_passed = total = 0
     for category, title in sections.items():
         print(f"\n=== {title} ({category}/) ===")
-        cases = sorted((ROOT / "tests" / category).glob("*.asc"))
+        if args.legacy:
+            cases = sorted((ROOT / category).rglob("*.asc"))
+        else:
+            cases = sorted((ROOT / "tests" / category).glob("*.asc"))
         passed = 0
         for source in cases:
             try:

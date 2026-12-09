@@ -36,6 +36,7 @@ class SemanticResult:
     bindings: dict[int, Symbol] = field(default_factory=dict)
     declarations: dict[int, Symbol] = field(default_factory=dict)
     storage_types: dict[int, ValueType] = field(default_factory=dict)
+    expression_associations: dict[int, frozenset[int]] = field(default_factory=dict)
     field_associations: dict[int, int] = field(default_factory=dict)
 
 
@@ -73,6 +74,7 @@ class SemanticAnalyzer:
         self.associations: set[int] = set()
         self.membership = self.result.field_associations
         self.indices: dict[int, frozenset[int]] = {}
+        self.reduction_indices: dict[int, frozenset[int]] = {}
         self.traversed: frozenset[int] = frozenset()
         self.loop_controls: frozenset[int] = frozenset()
         self.return_kind = "main"
@@ -260,7 +262,7 @@ class SemanticAnalyzer:
             require(bool(indices) and isinstance(indices[0], ast.Name),
                     f"Parallel field '{node.name}' needs '$' or a selected index")
             selector = self.lookup(indices[0].name, indices[0])
-            selected = self.indices.get(id(selector))
+            selected = self.indices.get(id(selector), self.reduction_indices.get(id(selector)))
             if selected is None:
                 raise SemanticError(f"Index '{selector.name}' does not select an entry in this scope")
             require(bool(associations) and associations <= selected,
@@ -302,6 +304,7 @@ class SemanticAnalyzer:
         else:
             raise SemanticError(f"Unsupported expression {type(node).__name__}")
         self.result.expression_types[id(node)] = info.type
+        self.result.expression_associations[id(node)] = info.associations
         return info
 
     def binary(self, node: ast.Binary) -> ExpressionInfo:
@@ -467,12 +470,21 @@ class SemanticAnalyzer:
                 self.result.bindings.pop(id(target))
                 self.result.expression_types.pop(id(target))
                 self.result.bindings[id(node)] = storage
-            value = self.expression(node.expression).type
+            source = self.expression(node.expression)
+            value = source.type
             expected = destination.type
             if expected.mode == "parallel" and expected.name in {"int", "real", "string"}:
                 value = ValueType(value.name, "parallel", value.dimensions)
             require(compatible(value, expected) and not expected.dimensions,
                     f"Incompatible assignment to '{target.name}'")
+            if expected == ValueType("index", "parallel"):
+                key = id(storage)
+                require(key not in self.indices, f"Cannot overwrite bound index '{target.name}'")
+                require(isinstance(node.expression, ast.FunctionCall) and len(source.associations) == 1,
+                        "Index assignment requires a reduction over one association")
+                previous = self.reduction_indices.setdefault(key, source.associations)
+                require(previous == source.associations,
+                        f"Index '{target.name}' cannot change its association")
         elif isinstance(node, ast.ProcedureCall):
             self.call(node)
         elif isinstance(node, ast.Return):
