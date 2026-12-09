@@ -132,7 +132,7 @@ class ParallelEmitter(ScalarEmitter):
         return field
 
     def parameter_kind(self, parameter: ast.Parameter) -> str:
-        if parameter.mode == "parallel" and not parameter.dimensions:
+        if parameter.mode == "parallel":
             return "ptr"
         return super().parameter_kind(parameter)
 
@@ -140,11 +140,8 @@ class ParallelEmitter(ScalarEmitter):
         if parameter.mode != "parallel":
             super().bind_parameter(parameter, argument)
             return
-        field = argument
-        if not parameter.by_reference:
-            field = self.new_field()
-            self.context_call("asc_assign_i64", f"ptr {field}", f"ptr {argument}")
-        self.fields[parameter.name] = LLVM_TYPES[parameter.type_name], field, ()
+        dimensions = self.parameter_dimensions(parameter)
+        self.fields[parameter.name] = LLVM_TYPES[parameter.type_name], argument, dimensions
 
     def call_argument(self, parameter: ast.Parameter, argument: ast.Expression) -> str:
         if parameter.mode != "parallel":
@@ -157,12 +154,35 @@ class ParallelEmitter(ScalarEmitter):
                 )
                 return f"ptr {address}"
             return super().call_argument(parameter, argument)
-        if parameter.by_reference:
+        actual = self.checked.expression_types[id(argument)]
+        kind = LLVM_TYPES[parameter.type_name]
+        if actual.dimensions:
+            source_kind, source, dimensions = self.fields[argument.name]
+            field = source
+            if not parameter.by_reference:
+                count = prod(dimensions)
+                field = self.new_field_array(count)
+
+                def copy_component(index):
+                    src = self.field_component(source, index)
+                    dst = self.field_component(field, index)
+                    self.copy_field(src, source_kind, dst, kind)
+
+                self.each_array_element(count, copy_component)
+        elif parameter.by_reference:
             _, field = self.field_address(argument)
         else:
-            field = self.parallel_expression(argument)
-            field = self.convert_field(field, self.expression_kind(argument), LLVM_TYPES[parameter.type_name])
+            source = self.parallel_expression(argument)
+            field = self.new_field()
+            self.copy_field(source, LLVM_TYPES[actual.name], field, kind)
         return f"ptr {field}"
+
+    def new_field_array(self, count: int) -> str:
+        field = self.entry_slot(f"[{count} x ptr]")
+        self.entry_allocations.append(
+            f"  call void @asc_new_field_array(ptr %ctx, ptr {field}, i64 {count})"
+        )
+        return field
 
     def bind_storage(self, declaration: ast.VariableDeclaration, storage: ValueType) -> None:
         if storage.mode == "scalar":
@@ -174,11 +194,7 @@ class ParallelEmitter(ScalarEmitter):
         elif id(self.checked.declarations[id(declaration)]) not in self.association_ids:
             kind = LLVM_TYPES[storage.name]
             if storage.dimensions:
-                count = prod(storage.dimensions)
-                field = self.entry_slot(f"[{count} x ptr]")
-                self.entry_allocations.append(
-                    f"  call void @asc_new_field_array(ptr %ctx, ptr {field}, i64 {count})"
-                )
+                field = self.new_field_array(prod(storage.dimensions))
             else:
                 field = self.new_field()
             self.fields[declaration.name] = kind, field, storage.dimensions
@@ -200,9 +216,12 @@ class ParallelEmitter(ScalarEmitter):
         if dimensions:
             indices = reference.indices if isinstance(reference, ast.ParallelField) else reference.indices[1:]
             offset = self.subscript_offset(indices, dimensions)
-            address = self.instruction(f"getelementptr ptr, ptr {field}, i64 {offset}")
-            field = self.instruction(f"load ptr, ptr {address}")
+            field = self.field_component(field, offset)
         return kind, field
+
+    def field_component(self, field: str, index: str) -> str:
+        address = self.instruction(f"getelementptr ptr, ptr {field}, i64 {index}")
+        return self.instruction(f"load ptr, ptr {address}")
 
     def expression_kind(self, expression: ast.Expression) -> str:
         value = self.checked.expression_types[id(expression)]
@@ -261,6 +280,13 @@ class ParallelEmitter(ScalarEmitter):
         if source_kind == kind:
             return field
         target = self.new_field()
+        self.copy_field(field, source_kind, target, kind)
+        return target
+
+    def copy_field(self, field: str, source_kind: str, target: str, kind: str) -> None:
+        if source_kind == kind:
+            self.context_call("asc_assign_i64", f"ptr {target}", f"ptr {field}")
+            return
 
         def copy(row):
             value = self.load_row(source_kind, field, row)
@@ -268,7 +294,6 @@ class ParallelEmitter(ScalarEmitter):
             self.save_row(kind, target, row, promoted)
 
         self.each_row(copy)
-        return target
 
     def parallel_expression(self, expression: ast.Expression) -> str:
         match expression:

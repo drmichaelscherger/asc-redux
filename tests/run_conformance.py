@@ -1,4 +1,4 @@
-"""Check the ASC v0.1 source corpus through the compiler's public CLI."""
+"""Check the ASC v0.2 source corpus through the compiler's public CLI."""
 
 import argparse
 import os

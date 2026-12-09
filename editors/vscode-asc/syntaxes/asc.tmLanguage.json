@@ -116,7 +116,7 @@
       "patterns": [
         {
           "name": "keyword.control.asc",
-          "match": "\\b(?:allocate|any|downto|during|else|elsenany|end|endany|endallocate|endfor|endfunction|endget|endif|endifany|endloop|endnext|endprocedure|endsetscope|endstack|endwhile|for|function|get|if|ifany|loop|main|nany|next|procedure|release|return|setscope|stack|stop|then|to|until|while)\\b"
+          "match": "\\b(?:allocate|any|do|downto|during|else|elsenany|end|endany|endallocate|endfor|endfunction|endget|endif|endifany|endloop|endnext|endprocedure|endsetscope|endstack|endwhile|for|function|get|if|ifany|loop|main|nany|next|procedure|release|return|setscope|stack|stop|then|to|until|while)\\b"
         },
         {
           "name": "keyword.declaration.constant.asc",

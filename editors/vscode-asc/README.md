@@ -1,6 +1,6 @@
 # ASC Language Support for Visual Studio Code
 
-This declarative extension provides syntax highlighting and basic editor behavior for ASC v0.1 source files using the `.asc` suffix.
+This declarative extension provides syntax highlighting and basic editor behavior for ASC v0.2 source files using the `.asc` suffix.
 
 ## Features
 
@@ -12,7 +12,7 @@ This declarative extension provides syntax highlighting and basic editor behavio
 - Arithmetic, comparison, logical, and bitwise operators
 - Bracket matching, automatic closing, and block-comment toggling
 
-The extension follows `docs/ASC-Language-Specification-v0.1.md` in the repository root. It provides lexical highlighting only; it does not compile ASC or perform semantic validation.
+The extension follows `docs/ASC-Language-Specification-v0.2.md` in the repository root. It provides lexical highlighting only; it does not compile ASC or perform semantic validation.
 
 ## Test in an Extension Development Host
 

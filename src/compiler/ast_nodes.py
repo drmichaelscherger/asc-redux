@@ -1,4 +1,4 @@
-"""Source-level AST for ASC v0.1, organized by Appendix C of the specification."""
+"""Source-level AST for ASC v0.2, organized by Appendix C of the specification."""
 
 from __future__ import annotations
 

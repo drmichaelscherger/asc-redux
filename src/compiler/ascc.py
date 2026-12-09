@@ -17,7 +17,6 @@ import subprocess
 from pathlib import Path
 from pprint import pprint
 
-import ast_nodes as ast
 from parallel_codegen import ParallelEmitter
 from parser import parse_compilation_unit
 from scalar_codegen import ScalarEmitter
@@ -52,7 +51,7 @@ class ShowVersion(argparse.Action):
         print(
             f"ASC Redux distribution version {distribution_version}\n"
             f"ASC Redux compiler version {compiler_version}\n"
-            "ASC Redux language specification: v0.1\n"
+            "ASC Redux language specification: v0.2\n"
             f"ASC CPU runtime (source): {runtime_version}\n"
             f"Clang (from PATH): {clang_version}"
         )
@@ -61,12 +60,8 @@ class ShowVersion(argparse.Action):
 
 def emit_program(unit: SemanticResult, *, target: str, output: Path, executable: Path) -> None:
     """Emit LLVM IR and link it against the selected runtime."""
-    uses_association = any(
-        isinstance(declaration, ast.AssociationDeclaration)
-        for routine in unit.unit.units
-        for declaration in routine.declarations
-    )
-    emitter = ParallelEmitter if uses_association else ScalarEmitter
+    uses_parallel_storage = any(storage.mode == "parallel" for storage in unit.storage_types.values())
+    emitter = ParallelEmitter if uses_parallel_storage else ScalarEmitter
     ir = emitter(unit).emit()
     runtime = Path(__file__).resolve().parent.parent / "runtime"
     subprocess.run(["make", "-s", "-C", str(runtime), "all"], check=True)

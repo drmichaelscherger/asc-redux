@@ -49,15 +49,14 @@ call `asc_runtime_version()` to query the RTE version embedded in the linked lib
 | ASC Redux distribution | `VERSION` |
 | ASC compiler | `src/compiler/VERSION` |
 | ASC Runtime Environment (RTE) | `src/runtime/VERSION` |
-| ASC language specification | [ASC Language Specification v0.1](docs/ASC-Language-Specification-v0.1.md) |
+| ASC language specification | [ASC Language Specification v0.2](docs/ASC-Language-Specification-v0.2.md) |
 
 The compiler and RTE follow semantic versioning independently. The RTE
-version applies to all runtime backends. Both components start at `0.1.2`,
-the value each reported from the shared version file in the `v0.1.2`
-distribution. The language specification remains at v0.1.
+version applies to all runtime backends. Distribution 0.2.0 includes
+compiler 0.2.0, RTE 0.2.0, and language specification v0.2.
 
 ASC Redux uses one repository and one Git tag per distribution release.
-The tag is `v` followed by the root `VERSION` (for example, `v0.1.2`). The
+The tag is `v` followed by the root `VERSION` (for example, `v0.2.0`). The
 tagged commit records the included component versions in their version files.
 Group changes by component under the distribution release in `CHANGELOG.md`.
 
@@ -70,7 +69,7 @@ Run the compiler front end with Python 3.10 or later. If your default
 python3 src/compiler/ascc.py --dump-ast src/compiler/example.asc
 ```
 
-An ASC v0.1 program starts execution in `procedure main()`, whose body
+An ASC v0.2 program starts execution in `procedure main()`, whose body
 ends with `endprocedure;`. Use `--check` in place of `--dump-ast` to
 check the source without printing the AST.
 

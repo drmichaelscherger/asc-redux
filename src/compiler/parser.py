@@ -1,4 +1,4 @@
-"""Recursive-descent parser for ASC v0.1."""
+"""Recursive-descent parser for ASC v0.2."""
 
 from collections.abc import Callable
 from typing import Literal, cast
@@ -506,28 +506,29 @@ def parse_scalar_for_statement(tokens: list[Token], index: int) -> tuple[ast.Sca
         raise _expected(tokens, index, "'to' or 'downto'")
     direction = cast(Literal["to", "downto"], tokens[index].value)
     stop, index = parse_expression(tokens, index + 1)
-    body, index = parse_statement_block(tokens, index, "ENDFOR")
+    body, index = parse_statement_block(tokens, _expect(tokens, index, "DO"), "ENDFOR")
     return ast.ScalarFor(control, start, stop, direction, body), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_scalar_while_statement(tokens: list[Token], index: int) -> tuple[ast.ScalarWhile, int]:
     index = _expect(tokens, _expect(tokens, index, "WHILE"), "LPAREN")
     condition, index = parse_conditional_expression(tokens, index)
-    body, index = parse_statement_block(tokens, _expect(tokens, index, "RPAREN"), "ENDWHILE")
+    index = _expect(tokens, index, "RPAREN")
+    body, index = parse_statement_block(tokens, _expect(tokens, index, "DO"), "ENDWHILE")
     return ast.ScalarWhile(condition, body), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_parallel_for_statement(tokens: list[Token], index: int) -> tuple[ast.ParallelFor, int]:
     name, index = _index_header(tokens, index, "FOR")
     condition, index = parse_conditional_expression(tokens, index)
-    body, alternative, index = _body_with_elsenany(tokens, index, "ENDFOR")
+    body, alternative, index = _body_with_elsenany(tokens, _expect(tokens, index, "DO"), "ENDFOR")
     return ast.ParallelFor(name, condition, body, alternative), index
 
 
 def parse_parallel_while_statement(tokens: list[Token], index: int) -> tuple[ast.ParallelWhile, int]:
     name, index = _index_header(tokens, index, "WHILE")
     condition, index = parse_conditional_expression(tokens, index)
-    body, index = parse_statement_block(tokens, index, "ENDWHILE")
+    body, index = parse_statement_block(tokens, _expect(tokens, index, "DO"), "ENDWHILE")
     return ast.ParallelWhile(name, condition, body), _expect(tokens, index, "SEMICOLON")
 
 

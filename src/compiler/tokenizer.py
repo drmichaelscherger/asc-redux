@@ -1,4 +1,4 @@
-"""Lexical analysis for ASC v0.1 (sections 4.2–4.6 and Appendix C.1)."""
+"""Lexical analysis for ASC v0.2 (sections 4.2–4.6 and Appendix C.1)."""
 
 import re
 from typing import NamedTuple
@@ -11,7 +11,7 @@ class Token(NamedTuple):
 
 
 KEYWORDS = frozenset("""
-    allocate any associate defint deflog defreal defstr downto during
+    allocate any associate defint deflog defreal defstr do downto during
     else elsenany end endany endallocate endfor endfunction endget endif
     endifany endloop endnext endprocedure endsetscope endstack endwhile
     for from function get if ifany in index loop main nany next parallel

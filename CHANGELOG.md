@@ -1,18 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 ### Distribution
 
 - Keep `VERSION` as the distribution version and use one `v<version>` Git tag per distribution release in the shared repository.
-- Initialize the compiler and RTE versions at `0.1.2`, matching the versions both reported in the `v0.1.2` release. The language specification remains at v0.1.
+- Advance the language specification to v0.2. Add `do` after the range or condition in every scalar and responder `for` and `while` loop when migrating existing source.
 
 ### Compiler
 
+- Reserve `do` and require it at the end of every `for` and `while` header.
+- Support fixed-shape scalar and parallel array arguments on the CPU target, including value snapshots, element-wise integer-to-real conversion, and `var` aliases.
 - Read `src/compiler/VERSION` for the compiler version and report the distribution, compiler, and CPU runtime source versions separately in `ascc --version`.
 
 ### RTE
 
+- Rebuild the CPU runtime with embedded version `0.2.0`.
 - Use `src/runtime/VERSION` for `make version` and embed it in the runtime library for `asc_runtime_version()`.
 
 ## 0.1.2

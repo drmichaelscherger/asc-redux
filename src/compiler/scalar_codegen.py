@@ -63,6 +63,7 @@ class ScalarEmitter:
             "declare double @llvm.roundeven.f64(double)",
             *(f"declare double @{name}(double)" for name in REAL_BUILTINS.values()),
             "declare i64 @llvm.abs.i64(i64, i1 immarg)",
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)",
         ]
         return "\n\n".join(["\n".join(declarations), *self.strings, *routines]) + "\n"
 
@@ -152,11 +153,20 @@ class ScalarEmitter:
         pass
 
     def parameter_kind(self, parameter: ast.Parameter) -> str:
-        return llvm_type(ValueType(parameter.type_name, parameter.mode, parameter.dimensions))
+        if parameter.dimensions:
+            return "ptr"
+        return llvm_type(ValueType(parameter.type_name, parameter.mode))
+
+    def parameter_dimensions(self, parameter: ast.Parameter) -> tuple[int, ...]:
+        symbol = self.checked.declarations[id(parameter)]
+        return self.checked.storage_types[id(symbol)].dimensions
 
     def bind_parameter(self, parameter: ast.Parameter, argument: str) -> None:
-        kind = self.parameter_kind(parameter)
-        if parameter.by_reference:
+        dimensions = self.parameter_dimensions(parameter)
+        kind = LLVM_TYPES[parameter.type_name]
+        if dimensions:
+            self.array_dimensions[parameter.name] = dimensions
+        if parameter.by_reference or dimensions:
             self.slots[parameter.name] = (kind, argument)
         else:
             address = self.slot(parameter.name, kind)
@@ -388,13 +398,50 @@ class ScalarEmitter:
         return f"call {result_type} @asc.fn.{name}({', '.join(values)})"
 
     def call_argument(self, parameter: ast.Parameter, argument: ast.Expression) -> str:
-        if parameter.by_reference:
+        dimensions = self.parameter_dimensions(parameter)
+        if parameter.by_reference or dimensions:
             if not isinstance(argument, (ast.Name, ast.Subscript)):
-                raise NotImplementedError("CPU scalar var arguments must name a variable or array element")
-            _, address = self.address(argument)
+                raise NotImplementedError("CPU scalar array and var arguments require addressable storage")
+            source_kind, address = self.address(argument)
+            if not parameter.by_reference:
+                # Capture the value before evaluating any later arguments.
+                address = self.copy_array(source_kind, address, LLVM_TYPES[parameter.type_name], prod(dimensions))
             return f"ptr {address}"
         kind = self.parameter_kind(parameter)
         return f"{kind} {self.converted_expression(argument, kind)}"
+
+    def copy_array(self, source_kind: str, source: str, kind: str, count: int) -> str:
+        layout = f"[{count} x {kind}]"
+        target = self.entry_slot(layout)
+        if source_kind == kind:
+            size = f"ptrtoint (ptr getelementptr ({layout}, ptr null, i64 1) to i64)"
+            self.lines.append(
+                f"  call void @llvm.memcpy.p0.p0.i64(ptr {target}, ptr {source}, i64 {size}, i1 false)"
+            )
+        else:
+            def copy_element(index):
+                source_element = self.instruction(f"getelementptr i64, ptr {source}, i64 {index}")
+                value = self.instruction(f"load i64, ptr {source_element}")
+                converted = self.instruction(f"sitofp i64 {value} to double")
+                target_element = self.instruction(f"getelementptr double, ptr {target}, i64 {index}")
+                self.lines.append(f"  store double {converted}, ptr {target_element}")
+
+            self.each_array_element(count, copy_element)
+        return target
+
+    def each_array_element(self, count: int, body) -> None:
+        cursor = self.entry_slot("i64")
+        number = len(self.lines)
+        loop, done = f"array.copy{number}", f"array.done{number}"
+        self.lines.extend([f"  store i64 0, ptr {cursor}", f"  br label %{loop}"])
+        self.start_block(loop)
+        index = self.instruction(f"load i64, ptr {cursor}")
+        body(index)
+        next_index = self.instruction(f"add i64 {index}, 1")
+        self.lines.append(f"  store i64 {next_index}, ptr {cursor}")
+        more = self.instruction(f"icmp ult i64 {next_index}, {count}")
+        self.lines.append(f"  br i1 {more}, label %{loop}, label %{done}")
+        self.start_block(done)
 
     def io_status(self, call: str) -> str:
         status = self.instruction(f"call i32 {call}")

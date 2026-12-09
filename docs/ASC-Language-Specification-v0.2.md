@@ -1,13 +1,13 @@
-# ASC Language Specification v0.1
+# ASC Language Specification v0.2
 
 **Status:** Draft historical reconstruction with confirmed modernizations  
 **Language:** ASC (Associative Computing)  
-**Version:** 0.1  
-**Date:** 2026-11-19
+**Version:** 0.2  
+**Date:** 2026-12-09
 
 ## 1. Purpose and scope
 
-This document specifies version 0.1 of a reconstructed ASC programming language. Its purpose is to preserve the original, single-instruction-stream ASC model of computation while defining a small set of intentional surface-syntax and toolchain modernizations.
+This document specifies version 0.2 of a reconstructed ASC programming language. Its purpose is to preserve the original, single-instruction-stream ASC model of computation while defining a small set of intentional surface-syntax and toolchain modernizations.
 
 The primary historical sources are:
 
@@ -18,7 +18,7 @@ The Primer is the primary source for language constructs. The 1994 paper is the 
 
 The surviving sources contain typographical inconsistencies, OCR-sensitive punctuation, examples from more than one compiler target, and features whose complete grammar or edge semantics are not stated. This specification therefore uses three confidence labels:
 
-- **Required**: supported directly by the sources or by a confirmed modernization decision, and normative in v0.1.
+- **Required**: supported directly by the sources or by a confirmed modernization decision, and normative in v0.2.
 - **Source-supported, grammar pending**: clearly present in historical ASC, but not yet specified precisely enough for portable implementation.
 - **Unresolved**: the available sources do not establish a single safe rule. An implementation must diagnose the construct or document an extension; it must not silently invent historical behavior.
 
@@ -28,7 +28,7 @@ Examples in this document are illustrative unless a production is explicitly lab
 
 ### 2.1 Historical semantic core
 
-ASC is an associative, data-parallel language. The v0.1 semantic target is the simplest historical ASC model: one instruction stream controlling a collection of processing elements (PEs), each with local storage. Related data items form a record, normally one record per PE.
+ASC is an associative, data-parallel language. The v0.2 semantic target is the simplest historical ASC model: one instruction stream controlling a collection of processing elements (PEs), each with local storage. Related data items form a record, normally one record per PE.
 
 The instruction stream broadcasts an operation to all PEs in the current active set. Each active PE applies that operation to its own local data. Inactive PEs observe the instruction stream but do not perform its data operation.
 
@@ -56,7 +56,7 @@ The current ASC Redux driver supports `cpu`. The `cpu-simd` and `gpu` target nam
 - `cpu-simd` may implement PE operations with host vector instructions.
 - `gpu` may implement PE operations with GPU work items and masks.
 
-All conforming targets must preserve the same observable ASC behavior. Target selection may change performance, storage layout, and lowering strategy, but must not change source-level meaning. ASC v0.1 has no source-level CPU, SIMD, GPU, device, kernel, thread, or placement statement.
+All conforming targets must preserve the same observable ASC behavior. Target selection may change performance, storage layout, and lowering strategy, but must not change source-level meaning. ASC v0.2 has no source-level CPU, SIMD, GPU, device, kernel, thread, or placement statement.
 
 This separation is historically grounded. The Primer describes a common first compiler pass that produced intermediate code and target-specific second passes for an emulator, the Connection Machine, and the Wavetracer. The 1994 paper describes ASC as applicable from conventional sequential computers through SIMD and associative machines.
 
@@ -83,7 +83,7 @@ The following departures from historical ASC are Required:
 17. A program occupies exactly one source file and contains exactly one `main`; imports, textual inclusion, separate compilation, and forward routine declarations are not supported.
 18. Association access is explicit. Historical implicit pronouns and articles, physical-PE shift notation, and `andif` / `andfor` complex-search syntax are excluded and are not reserved.
 
-Historical uppercase keywords, dot-delimited operators, type-before-mode declarations, closing identifiers, and all other legacy syntax are not part of the v0.1 source grammar. A conforming ASC v0.1 compiler must not provide a legacy-source compatibility mode. A separate source-conversion tool may translate historical programs into the new ASC syntax, but such conversion is outside this language specification.
+Historical uppercase keywords, dot-delimited operators, type-before-mode declarations, closing identifiers, and all other legacy syntax are not part of the v0.2 source grammar. A conforming ASC v0.2 compiler must not provide a legacy-source compatibility mode. A separate source-conversion tool may translate historical programs into the new ASC syntax, but such conversion is outside this language specification.
 
 ## 3. Abstract execution model
 
@@ -95,7 +95,7 @@ The abstract model assumes enough PEs to hold the program's live records. A conc
 
 ### 3.2 Instruction stream and active set
 
-There is one ASC instruction stream in v0.1. At every point in execution it has a current active set of PEs.
+There is one ASC instruction stream in v0.2. At every point in execution it has a current active set of PEs.
 
 A parallel statement is conceptually broadcast once and is performed independently by every PE in the active set. A scalar statement is performed by the scalar control context.
 
@@ -121,7 +121,7 @@ Responder selection constructs may use one partition, both partitions in sequenc
 
 Historical ASC can select a responder, retrieve one of its values, and broadcast that value to the instruction stream or other PEs. The Primer's `get`, `next`, index variables, and index-returning reductions expose forms of this behavior.
 
-Association entries have no language-defined order. Where a historical source says "first," "topmost," "random," or "arbitrary," v0.1 specifies arbitrary responder selection: an implementation chooses one eligible responder, no probabilistic randomness is required, and a portable program must not depend on which responder is selected. Stability and responder-set updates required by a particular construct are specified with that construct.
+Association entries have no language-defined order. Where a historical source says "first," "topmost," "random," or "arbitrary," v0.2 specifies arbitrary responder selection: an implementation chooses one eligible responder, no probabilistic randomness is required, and a portable program must not depend on which responder is selected. Stability and responder-set updates required by a particular construct are specified with that construct.
 
 ### 3.5 Abstract cost versus concrete cost
 
@@ -131,7 +131,7 @@ The historical model treats associative search, global Boolean operations, respo
 
 ### 4.1 Source files and statement termination
 
-An ASC v0.1 program consists of exactly one source file, conventionally using the `.asc` suffix, and must be encoded as well-formed UTF-8. Invalid UTF-8 is a compile-time error. Separate compilation, source imports, and textual inclusion are not supported. Statements shown by the sources terminate with `;`. Block introducers do not consistently carry semicolons in the Primer; the normative productions in this document show where v0.1 requires them.
+An ASC v0.2 program consists of exactly one source file, conventionally using the `.asc` suffix, and must be encoded as well-formed UTF-8. Invalid UTF-8 is a compile-time error. Separate compilation, source imports, and textual inclusion are not supported. Statements shown by the sources terminate with `;`. Block introducers do not consistently carry semicolons in the Primer; the normative productions in this document show where v0.2 requires them.
 
 Every ASC block terminator must be followed by a semicolon. This rule applies to all currently specified block terminators and to any block construct added in a later version of the language. The normative productions in Appendix C show the required semicolon explicitly.
 
@@ -139,12 +139,13 @@ Every ASC block terminator must be followed by a semicolon. This rule applies to
 
 Keywords are lowercase only. `if` is a keyword; `IF` and `If` are identifiers if otherwise lexically valid. Identifier lookup is case-sensitive, so `value`, `Value`, and `VALUE` are distinct.
 
-The following lowercase spellings form the complete v0.1 reserved-word set:
+The following lowercase spellings form the complete v0.2 reserved-word set:
 
 ```text
 allocate        any             associate
 defint          deflog          defreal         defstr
-downto          during          else            elsenany
+do              downto          during
+else            elsenany
 end
 endany
 endallocate     endfor          endfunction     endget
@@ -168,7 +169,7 @@ All of these spellings are reserved even when their grammar or semantics remain 
 
 Predefined identifiers are distinct from reserved words. They have the lexical form of ordinary identifiers and are resolved through predefined language bindings rather than recognized as keyword tokens.
 
-ASC v0.1 defines these primitive type identifiers:
+ASC v0.2 defines these primitive type identifiers:
 
 | Predefined identifier | Meaning |
 |---|---|
@@ -177,7 +178,7 @@ ASC v0.1 defines these primitive type identifiers:
 | `real` | IEEE 754 binary64 floating-point type |
 | `string` | String type |
 
-ASC v0.1 defines these constant identifiers:
+ASC v0.2 defines these constant identifiers:
 
 | Predefined identifier | Type | Meaning |
 |---|---|---|
@@ -188,7 +189,7 @@ ASC v0.1 defines these constant identifiers:
 | `stdout` | `int` | Standard-output stream handle, with value 1 |
 | `true` | `logical` | Boolean true value |
 
-ASC v0.1 defines these routine identifiers:
+ASC v0.2 defines these routine identifiers:
 
 | Predefined identifier | Kind | Purpose or result |
 |---|---|---|
@@ -250,7 +251,7 @@ Each signature takes exactly the arguments shown. `eof()` and `eoln()` inspect s
 
 `round` rounds to the nearest integer, resolving an exact halfway case to the even integer. `trunc` discards the fractional part and rounds toward zero. Either signed floating-point zero converts to integer zero. For either function, a NaN, an infinity, or a finite result outside the `int` range is a fatal run-time error that terminates the entire program. In a parallel call, an invalid argument in any active entry terminates the entire program.
 
-ASC v0.1 uses 7-bit ASCII codes 0 through 127 for the character-code functions. `chr(n)` requires `0 <= n <= 127` and returns a one-character string; ASCII control characters are permitted. `ord(s)` requires exactly one ASCII character and returns its code. `pred(s)` requires a one-character ASCII string whose code is greater than 0. `succ(s)` requires a one-character ASCII string whose code is less than 127. Violating any of these requirements is a fatal run-time error that terminates the entire program; in a parallel call, one invalid active entry terminates the entire program.
+ASC v0.2 uses 7-bit ASCII codes 0 through 127 for the character-code functions. `chr(n)` requires `0 <= n <= 127` and returns a one-character string; ASCII control characters are permitted. `ord(s)` requires exactly one ASCII character and returns its code. `pred(s)` requires a one-character ASCII string whose code is greater than 0. `succ(s)` requires a one-character ASCII string whose code is less than 127. Violating any of these requirements is a fatal run-time error that terminates the entire program; in a parallel call, one invalid active entry terminates the entire program.
 
 The signatures above are Required. For every finite input whose mathematical result is finite, `sin`, `cos`, `arctan`, `exp`, and `ln` must return a binary64 value whose error is no greater than one unit in the last place (1 ULP) at the returned value's magnitude. This accuracy requirement applies equally to scalar evaluation and to every active entry of a parallel evaluation.
 
@@ -281,13 +282,13 @@ For finite `exp` inputs, overflow produces `+infinity` and underflow produces a 
 
 ASC uses one canonical binary64 quiet NaN with bit pattern `0x7ff8000000000000`. Its sign bit is zero and its payload is zero. Every operation or predefined function that produces NaN must produce this canonical value, regardless of operand NaN signs or payloads. Operand payloads are not preserved. Any textual NaN accepted by an implementation and every reduction whose result is NaN likewise produce the canonical value. This rule is identical for `cpu`, `cpu-simd`, and `gpu` targets.
 
-The lowercase predefined bindings are always visible and cannot be redeclared or shadowed in any scope by a conforming v0.1 program. Because identifiers are case-sensitive, differently cased identifiers such as `Read` or `Write` do not denote these routines and may be declared by a program. Adding a predefined identifier does not add that spelling to the reserved-word set.
+The lowercase predefined bindings are always visible and cannot be redeclared or shadowed in any scope by a conforming v0.2 program. Because identifiers are case-sensitive, differently cased identifiers such as `Read` or `Write` do not denote these routines and may be declared by a program. Adding a predefined identifier does not add that spelling to the reserved-word set.
 
 ### 4.4 Identifiers
 
 An identifier begins with an ASCII letter and continues with zero or more ASCII letters, decimal digits, or underscores. Identifiers are case-sensitive, and a reserved word cannot be used as an identifier. The normative lexical productions are in Appendix C.1.
 
-ASC v0.1 places no language-defined length limit on an identifier. An implementation may fail when an identifier exhausts available implementation resources, but it must not silently truncate an identifier or treat two distinct identifiers as equal.
+ASC v0.2 places no language-defined length limit on an identifier. An implementation may fail when an identifier exhausts available implementation resources, but it must not silently truncate an identifier or treat two distinct identifiers as equal.
 
 ### 4.5 White space, comments, and tokenization
 
@@ -299,25 +300,25 @@ The Primer specifies C-style comments:
 /* comment */
 ```
 
-It also states that comments may nest. Therefore nested `/* ... */` comments are Required. A comment is equivalent to white space and may appear anywhere white space may appear, but it cannot split a token. Comment delimiters inside a string are ordinary string characters, and string delimiters inside a comment have no special meaning. An unterminated comment is a compile-time error. ASC v0.1 has no line-comment form.
+It also states that comments may nest. Therefore nested `/* ... */` comments are Required. A comment is equivalent to white space and may appear anywhere white space may appear, but it cannot split a token. Comment delimiters inside a string are ordinary string characters, and string delimiters inside a comment have no special meaning. An unterminated comment is a compile-time error. ASC v0.2 has no line-comment form.
 
-The lexer uses longest-token matching. Thus `<=`, `>=`, `==`, `!=`, `&&`, `||`, and `^^` are each one token when their characters are adjacent. A reserved word is recognized only when the complete identifier-shaped token exactly matches its lowercase spelling. Any Unicode scalar value outside a string or comment that is neither an ASCII token character nor one of the white-space characters listed above is a compile-time error. The lexical productions and the complete reserved-word list together define all v0.1 tokens; there is no implementation-defined token syntax.
+The lexer uses longest-token matching. Thus `<=`, `>=`, `==`, `!=`, `&&`, `||`, and `^^` are each one token when their characters are adjacent. A reserved word is recognized only when the complete identifier-shaped token exactly matches its lowercase spelling. Any Unicode scalar value outside a string or comment that is neither an ASCII token character nor one of the white-space characters listed above is a compile-time error. The lexical productions and the complete reserved-word list together define all v0.2 tokens; there is no implementation-defined token syntax.
 
 ### 4.6 Literals
 
-ASC v0.1 provides the predefined logical constants `true` and `false`; they are identifiers rather than reserved words or literal tokens. Integer literals may be decimal or use the lowercase prefixes `0b`, `0o`, and `0x` for binary, octal, and hexadecimal. Real literals use decimal notation with a decimal point, an exponent, or both. String literals are enclosed in double quotation marks. The normative productions are in Appendix C.1.
+ASC v0.2 provides the predefined logical constants `true` and `false`; they are identifiers rather than reserved words or literal tokens. Integer literals may be decimal or use the lowercase prefixes `0b`, `0o`, and `0x` for binary, octal, and hexadecimal. Real literals use decimal notation with a decimal point, an exponent, or both. String literals are enclosed in double quotation marks. The normative productions are in Appendix C.1.
 
 Every decimal real literal is converted to the nearest IEEE 754 binary64 value using round-to-nearest, ties-to-even. Overflow produces the appropriately signed infinity; underflow produces a subnormal value or signed zero under the same rounding rule.
 
 An integer literal, including its optional sign, must have a mathematical value in the signed 64-bit `int` range -9,223,372,036,854,775,808 through 9,223,372,036,854,775,807. This rule applies uniformly to decimal, binary, octal, and hexadecimal literals. An out-of-range integer literal is a compile-time error and does not wrap. Consequently, `-9223372036854775808` is valid, while `9223372036854775808`, `-9223372036854775809`, and `0xFFFFFFFFFFFFFFFF` are invalid literals. Run-time integer arithmetic continues to wrap as specified in Section 5.3.
 
-A `string` value is a sequence of Unicode scalar values. String literals may contain Unicode characters directly and cannot span source lines. An unescaped double quotation mark ends the literal, and a backslash begins an escape. ASC v0.1 supports exactly `\"`, `\\`, `\n`, `\r`, `\t`, `\0`, and `\u{H...}`, where the Unicode escape contains one through six hexadecimal digits. A Unicode escape must denote a scalar value no greater than `0x10FFFF` and must not denote a surrogate in `0xD800` through `0xDFFF`. An unknown or malformed escape, an unescaped source-line terminator, or an invalid Unicode scalar escape is a compile-time error.
+A `string` value is a sequence of Unicode scalar values. String literals may contain Unicode characters directly and cannot span source lines. An unescaped double quotation mark ends the literal, and a backslash begins an escape. ASC v0.2 supports exactly `\"`, `\\`, `\n`, `\r`, `\t`, `\0`, and `\u{H...}`, where the Unicode escape contains one through six hexadecimal digits. A Unicode escape must denote a scalar value no greater than `0x10FFFF` and must not denote a surrogate in `0xD800` through `0xDFFF`. An unknown or malformed escape, an unescaped source-line terminator, or an invalid Unicode scalar escape is a compile-time error.
 
 ## 5. Program structure and declarations
 
 ### 5.1 Compilation units
 
-An ASC v0.1 compilation unit is the complete contents of its single source file and contains one or more top-level units: exactly one entry procedure and zero or more other procedures or functions. Procedures and functions cannot be nested. The runtime starts execution by invoking `procedure main()`. The reserved word `main` names the entry procedure, which requires empty parentheses, takes no arguments, and returns no value. ASC code cannot call it.
+An ASC v0.2 compilation unit is the complete contents of its single source file and contains one or more top-level units: exactly one entry procedure and zero or more other procedures or functions. Procedures and functions cannot be nested. The runtime starts execution by invoking `procedure main()`. The reserved word `main` names the entry procedure, which requires empty parentheses, takes no arguments, and returns no value. ASC code cannot call it.
 
 ```text
 procedure main()
@@ -352,7 +353,7 @@ data_type scalar name;
 data_type parallel field[$];
 ```
 
-ASC v0.1 intentionally reverses that order. The mode is a leading declaration qualifier, analogous to a C declaration qualifier:
+ASC v0.2 intentionally reverses that order. The mode is a leading declaration qualifier, analogous to a C declaration qualifier:
 
 ```text
 scalar data_type name;
@@ -378,11 +379,11 @@ Every subscript must be within its declared dimension. An out-of-bounds scalar s
 
 This rule currently declares one identifier per statement. A later rule may add comma-separated declarators only if explicitly adopted.
 
-The ordering `data_type scalar` or `data_type parallel` is historical syntax and is not accepted as standard v0.1 syntax. The historical `:width` field-width suffix is also excluded: a declaration cannot specify a bit width after its identifier.
+The ordering `data_type scalar` or `data_type parallel` is historical syntax and is not accepted as standard v0.2 syntax. The historical `:width` field-width suffix is also excluded: a declaration cannot specify a bit width after its identifier.
 
 ### 5.3 Data types
 
-ASC v0.1 has four primitive value types: `int`, `real`, `string`, and `logical`. Each primitive type may be declared with either the `scalar` or `parallel` storage class. A scalar value exists once in the scalar control context; a parallel field contains one value per applicable association entry.
+ASC v0.2 has four primitive value types: `int`, `real`, `string`, and `logical`. Each primitive type may be declared with either the `scalar` or `parallel` storage class. A scalar value exists once in the scalar control context; a parallel field contains one value per applicable association entry.
 
 `logical` is an abstract two-value type containing exactly `false` and `true`. Its physical representation is not observable. An implementation may represent scalar or parallel logical values as bits, masks, bytes, or machine words, but no other logical value is permitted and program behavior must not depend on the representation.
 
@@ -410,7 +411,7 @@ Historical descriptions sometimes call an index variable a one-bit parallel fiel
 
 ### 5.5 Constants
 
-ASC v0.1 provides four typed constant definitions:
+ASC v0.2 provides four typed constant definitions:
 
 ```text
 deflog(identifier, boolean_constant);
@@ -423,7 +424,7 @@ defreal(identifier, variable - real_constant);
 defstr(identifier, string_constant);
 ```
 
-The generic historical `define` keyword is not part of ASC v0.1. In a relative `defint`, the leading identifier must name an earlier `defint` constant; in a relative `defreal`, it must name an earlier `defreal` constant. Both forms are evaluated entirely at compile time and obey declaration-before-use. Relative `defint` arithmetic uses the normal wrapping 64-bit rules. Relative `defreal` arithmetic uses the normal IEEE 754 binary64 rules. Runtime scalar or parallel variables are not permitted in constant definitions. The normative productions are in Appendix C.2.
+The generic historical `define` keyword is not part of ASC v0.2. In a relative `defint`, the leading identifier must name an earlier `defint` constant; in a relative `defreal`, it must name an earlier `defreal` constant. Both forms are evaluated entirely at compile time and obey declaration-before-use. Relative `defint` arithmetic uses the normal wrapping 64-bit rules. Relative `defreal` arithmetic uses the normal IEEE 754 binary64 rules. Runtime scalar or parallel variables are not permitted in constant definitions. The normative productions are in Appendix C.2.
 
 ### 5.6 Associations
 
@@ -445,7 +446,7 @@ The normative association declaration production is consolidated in Appendix C.
 
 ### 6.1 Assignment
 
-The assignment operator is `=`. A single `=` is never a relational or equality operator in ASC v0.1. Equality comparisons must use `==`, and inequality comparisons must use `!=`. This intentionally replaces any historical Primer example or legacy ASC spelling that uses a single `=` for equality.
+The assignment operator is `=`. A single `=` is never a relational or equality operator in ASC v0.2. Equality comparisons must use `==`, and inequality comparisons must use `!=`. This intentionally replaces any historical Primer example or legacy ASC spelling that uses a single `=` for equality.
 
 Historical mode rules are:
 
@@ -567,18 +568,18 @@ The parentheses in the source notation `(nany)` indicate that the `nany` keyword
 
 ### 6.8 Scalar `for` and `while`
 
-ASC v0.1 adds explicit scalar forms of `for` and `while`. This is a language design decision, not a claim that the historical ASC language provided these exact forms.
+Every scalar or responder `for` and `while` header ends with the required keyword `do`, immediately before the statement block. Source written for v0.1 must add `do` after each loop range or condition.
 
 ```text
-for i = 0 to limit
+for i = 0 to limit do
     statements
 endfor;
 
-for i = limit downto 0
+for i = limit downto 0 do
     statements
 endfor;
 
-while (i < limit)
+while (i < limit) do
     statements
 endwhile;
 ```
@@ -594,7 +595,7 @@ The normative scalar-loop productions are consolidated with the parallel-loop pr
 `for` evaluates a logical parallel expression once, records its responders, and processes them one at a time using an index variable:
 
 ```text
-for idx in parallel_condition
+for idx in parallel_condition do
     statements_using(idx)
 endfor;
 ```
@@ -612,7 +613,7 @@ The body must not structurally modify any association traversed by the loop cond
 `while` resembles `for`, except that its logical parallel expression is reevaluated before every iteration:
 
 ```text
-while idx in parallel_condition
+while idx in parallel_condition do
     statements_using(idx)
 endwhile;
 ```
@@ -692,7 +693,7 @@ The comparison operators are exactly `<`, `>`, `<=`, `>=`, `==`, and `!=`. In pa
 
 `!` negates a logical value. `^^` is logical exclusive OR: it is true exactly when one operand is true and the other is false. The operators `!`, `&&`, `||`, and `^^` accept only logical operands and produce logical results. They may operate on scalar logical values or element-wise on parallel logical values.
 
-`%` is the integer remainder operator and is a confirmed addition to ASC v0.1, whether or not it was supported by the historical language. Integer division truncates its quotient toward zero. For a nonzero divisor, the remainder is defined by `a == (a / b) * b + (a % b)` under ASC's wrapping integer arithmetic and has the same sign as `a`, or is zero. Thus `-4 / 3` is `-1` and `-4 % 3` is `-1`.
+`%` is the integer remainder operator and is a confirmed addition to ASC v0.2, whether or not it was supported by the historical language. Integer division truncates its quotient toward zero. For a nonzero divisor, the remainder is defined by `a == (a / b) * b + (a % b)` under ASC's wrapping integer arithmetic and has the same sign as `a`, or is zero. Thus `-4 / 3` is `-1` and `-4 % 3` is `-1`.
 
 Every `int` arithmetic result is reduced modulo 2^64 and interpreted as a signed two's-complement value. Consequently, overflow and underflow do not trap and have identical behavior on every backend. This includes unary negation and the `+`, `-`, `*`, `/`, and `%` operators whenever the operation is otherwise defined.
 
@@ -757,7 +758,7 @@ For `real` reductions, NaNs are excluded from ordering whenever at least one non
 
 ### 9.1 Standard and parallel I/O
 
-ASC v0.1 provides the predefined functions `open`, `close`, `read`, `readln`, `write`, and `writeln`. These names are predefined identifiers rather than reserved words and cannot be redeclared by a conforming program. Each returns a `scalar logical` success result. Because ASC does not permit a function call to stand alone as a statement, a program must use that result, for example:
+ASC v0.2 provides the predefined functions `open`, `close`, `read`, `readln`, `write`, and `writeln`. These names are predefined identifiers rather than reserved words and cannot be redeclared by a conforming program. Each returns a `scalar logical` success result. Because ASC does not permit a function call to stand alone as a statement, a program must use that result, for example:
 
 ```text
 ok = open(handle, "data.txt", "r");
@@ -808,7 +809,7 @@ String output uses the following canonical escaping policy. Quotation mark and r
 
 A finite nonzero `real` is formatted as the shortest decimal representation that, when read under the rules above, converts to the identical binary64 value. When more than one shortest significand has that property, the numerically closest is used; an exact tie is resolved toward an even final digit. The implementation chooses the shorter of ordinary decimal notation and scientific notation, choosing ordinary notation when their lengths are equal. Scientific notation uses lowercase `e`, omits a positive exponent sign, and uses no unnecessary exponent leading zeros. It uses one digit before the decimal point and omits the decimal point when no fractional digits remain. Positive and negative zero are written as `0.0` and `-0.0`. Positive infinity, negative infinity, and NaN are written as `infinity`, `-infinity`, and `nan`; NaN output always represents the canonical NaN.
 
-ASC v0.1 does not provide Pascal-style field-width or decimal-place syntax such as `value:width:places`. Formatting does not pad values with spaces. The functions return `false` for an invalid or inappropriate handle or an output error; output completed before an error is not rolled back. I/O failure never aborts the program. Calls execute once in scalar control context, and their externally visible effects occur in program execution order.
+ASC v0.2 does not provide Pascal-style field-width or decimal-place syntax such as `value:width:places`. Formatting does not pad values with spaces. The functions return `false` for an invalid or inappropriate handle or an output error; output completed before an error is not rolled back. I/O failure never aborts the program. Calls execute once in scalar control context, and their externally visible effects occur in program execution order.
 
 The collective parallel transfer signatures are also variadic:
 
@@ -827,7 +828,7 @@ A collective `read` treats each input line as one record containing whitespace-s
 
 A collective `write` emits one line per eligible association entry, with fields in argument order and separated by one space. Eligibility is the intersection of association membership and the active responder set at the call. Association entries are unordered, so record order is unspecified and must not be used to identify entries. The function returns `true` after all eligible entries are written, including when there are none. It returns `false` on a handle or output error; complete records written before the error remain externally visible.
 
-Individual fields may still be transferred through an indexed scalar projection inside `get` or `next`. The collective forms are the normative v0.1 counterpart of the Primer's association-oriented parallel I/O, while preserving the modern explicit-handle and success-result conventions. Calls to all predefined routines use the general call grammar in Appendix C.5.
+Individual fields may still be transferred through an indexed scalar projection inside `get` or `next`. The collective forms are the normative v0.2 counterpart of the Primer's association-oriented parallel I/O, while preserving the modern explicit-handle and success-result conventions. Calls to all predefined routines use the general call grammar in Appendix C.5.
 
 ### 9.2 Dynamic record allocation
 
@@ -859,7 +860,7 @@ The condition must produce a logical parallel result. Every matching entry belon
 
 ### 9.3 Procedures, functions, and calls
 
-ASC v0.1 uses **subroutine** only as the specification's collective term for procedures and functions; `subroutine` is not a source keyword. A procedure returns no value. A programmer-defined function returns one scalar value. Predefined element-wise functions may return scalar or parallel results under the mode-propagation rules in Section 4.3.
+ASC v0.2 uses **subroutine** only as the specification's collective term for procedures and functions; `subroutine` is not a source keyword. A procedure returns no value. A programmer-defined function returns one scalar value. Predefined element-wise functions may return scalar or parallel results under the mode-propagation rules in Section 4.3.
 
 Parameters are passed by value unless their declarations begin with `var`.
 
@@ -880,27 +881,27 @@ ok = writeln(stdout, "result = ", result);
 
 An argument for a value parameter may be any compatible expression. An argument for a `var` parameter must be a compatible assignable variable. Argument count, passing mode, type, scalar/parallel mode, and dimensions must match the selected routine declaration or predefined signature. A procedure call does not produce a value and cannot appear in an expression. A function call produces a value and cannot stand alone as a statement. Predefined and programmer-defined routines use the same call syntax.
 
-There are no forward routine declarations in ASC v0.1. A callable procedure or function may call itself directly, so direct recursion is permitted. A call to any other procedure or function may name only a routine whose complete declaration appears earlier in the source file. Consequently, a recursive call cycle involving two or more routines (for example, `a` calls `b` and `b` calls `a`) is prohibited and must be diagnosed at compile time.
+There are no forward routine declarations in ASC v0.2. A callable procedure or function may call itself directly, so direct recursion is permitted. A call to any other procedure or function may name only a routine whose complete declaration appears earlier in the source file. Consequently, a recursive call cycle involving two or more routines (for example, `a` calls `b` and `b` calls `a`) is prohibited and must be diagnosed at compile time.
 
 ### 9.4 Excluded historical constructs
 
-The Primer documents associative pronouns and articles (`them`, `their`, `its`, `each`, `the`, and `a`), physical inter-PE shifts such as `$+1`, and `andif` / `andfor` complex pattern searches. ASC v0.1 excludes all three feature groups.
+The Primer documents associative pronouns and articles (`them`, `their`, `its`, `each`, `the`, and `a`), physical inter-PE shifts such as `$+1`, and `andif` / `andfor` complex pattern searches. ASC v0.2 excludes all three feature groups.
 
 Pronouns and articles depend on implicit recent-search or recent-index state and obscure which association an expression accesses. Programs must instead name the parallel condition, field, association, or explicit index variable. The excluded word spellings are not reserved and may be used as ordinary identifiers when they otherwise satisfy the identifier grammar.
 
 Physical inter-PE shifts depend on processor adjacency that the abstract ASC association model does not define and that the `cpu`, `cpu-simd`, and `gpu` targets may realize differently. The `$+n` and `$-n` forms are therefore invalid syntax. Programs must express relationships through association fields and explicit index-based selection.
 
-The Primer gives only skeletal `andif` and `andfor` formats and delegates their actual tree-search semantics to another source. Their implicit fixed-depth search state and restricted bodies do not fit v0.1's explicit control model. The spellings `andif`, `andfor`, `andbody`, `andthen`, `endandif`, `endandfor`, and `endandbody` are not reserved and introduce no constructs. Ordinary nested `if`, responder loops, procedures, and explicit association fields must be used instead.
+The Primer gives only skeletal `andif` and `andfor` formats and delegates their actual tree-search semantics to another source. Their implicit fixed-depth search state and restricted bodies do not fit v0.2's explicit control model. The spellings `andif`, `andfor`, `andbody`, `andthen`, `endandif`, `endandfor`, and `endandbody` are not reserved and introduce no constructs. Ordinary nested `if`, responder loops, procedures, and explicit association fields must be used instead.
 
 Absolute storage placement and historical native-language interoperability are also excluded because execution placement is controlled by the compiler target rather than source syntax.
 
-Multiple instruction-stream control parallelism described in the 1994 paper is outside the v0.1 language. It may be used internally by a backend only if it preserves single-instruction-stream observable semantics.
+Multiple instruction-stream control parallelism described in the 1994 paper is outside the v0.2 language. It may be used internally by a backend only if it preserves single-instruction-stream observable semantics.
 
 ## 10. Conformance
 
 ### 10.1 Compiler conformance
 
-A conforming v0.1 compiler must:
+A conforming v0.2 compiler must:
 
 1. implement the single-instruction-stream active-set and responder semantics in this document;
 2. accept lowercase, case-sensitive keywords and case-sensitive identifiers;
@@ -946,7 +947,7 @@ An implementation extension must be disabled by default or must use syntax that 
 
 ## Appendix A. Status summary
 
-| Area | v0.1 status |
+| Area | v0.2 status |
 |---|---|
 | Single instruction stream, active sets, responders | Required |
 | Search-process-retrieve model and nested restoration | Required |
@@ -973,7 +974,7 @@ An implementation extension must be disabled by default or must use syntax that 
 | Parentheses and precedence | Required modernization |
 | Compiler `--target=cpu|cpu-simd|gpu` | Required modernization |
 | Source-level placement directives | Prohibited |
-| Legacy-source compatibility mode | Prohibited; v0.1 accepts only the new ASC syntax |
+| Legacy-source compatibility mode | Prohibited; v0.2 accepts only the new ASC syntax |
 | Assignment and scalar/parallel `if` | Required core |
 | `setscope`, `any` | Required core |
 | Scalar and parallel `for` / `while` | Required; parallel visitation order is unspecified |
@@ -1019,7 +1020,7 @@ endprocedure;
 
 ## Appendix C. Normative EBNF grammar
 
-This appendix is the single location for normative ASC v0.1 EBNF productions. Productions are ordered from lexical elements through declarations to executable statements. Every nonterminal referenced by the current EBNF has a production in this appendix; semantic areas explicitly identified as unresolved remain subject to later specification.
+This appendix is the single location for normative ASC v0.2 EBNF productions. Productions are ordered from lexical elements through declarations to executable statements. Every nonterminal referenced by the current EBNF has a production in this appendix; semantic areas explicitly identified as unresolved remain subject to later specification.
 
 ### C.1 Lexical elements
 
@@ -1532,12 +1533,12 @@ scalar-for-direction =
 
 scalar-for-statement =
     "for", scalar-variable, "=", scalar-expression,
-    scalar-for-direction, scalar-expression,
+    scalar-for-direction, scalar-expression, "do",
     statement-block,
     "endfor", ";" ;
 
 scalar-while-statement =
-    "while", "(", scalar-conditional-expression, ")",
+    "while", "(", scalar-conditional-expression, ")", "do",
     statement-block,
     "endwhile", ";" ;
 
@@ -1545,13 +1546,13 @@ scalar-loop-statement =
     scalar-for-statement | scalar-while-statement ;
 
 parallel-for-statement =
-    "for", index-variable, "in", parallel-conditional-expression,
+    "for", index-variable, "in", parallel-conditional-expression, "do",
     statement-block,
     [ "elsenany", statement-block ],
     "endfor", ";" ;
 
 parallel-while-statement =
-    "while", index-variable, "in", parallel-conditional-expression,
+    "while", index-variable, "in", parallel-conditional-expression, "do",
     statement-block,
     "endwhile", ";" ;
 
@@ -1653,6 +1654,6 @@ compilation-unit =
     top-level-unit, { top-level-unit } ;
 ```
 
-A compilation unit is the complete contents of one ASC source file and contains at least one top-level unit. It constitutes the entire program; ASC v0.1 does not link multiple compilation units. Procedures and functions cannot be nested. Exactly one `entry-procedure` is required. Declarations are local to their top-level unit and must precede its `statement-block`. Names must be visible before use.
+A compilation unit is the complete contents of one ASC source file and contains at least one top-level unit. It constitutes the entire program; ASC v0.2 does not link multiple compilation units. Procedures and functions cannot be nested. Exactly one `entry-procedure` is required. Declarations are local to their top-level unit and must precede its `statement-block`. Names must be visible before use.
 
-A callable routine's own name is visible within its body, permitting direct recursion. Any other called routine must have a complete declaration earlier in the compilation unit; ASC v0.1 has no forward routine declaration. A call-graph cycle containing more than one routine is prohibited and must be diagnosed at compile time.
+A callable routine's own name is visible within its body, permitting direct recursion. Any other called routine must have a complete declaration earlier in the compilation unit; ASC v0.2 has no forward routine declaration. A call-graph cycle containing more than one routine is prohibited and must be diagnosed at compile time.
