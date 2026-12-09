@@ -2,51 +2,56 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 
 Mode = Literal["scalar", "parallel"]
 
 
+@dataclass
+class Node:
+    position: int | None = field(default=None, kw_only=True, compare=False, repr=False)
+
+
 # Expressions (Appendix C.1 and C.5)
 
 
 @dataclass
-class Integer:
+class Integer(Node):
     value: int
 
 
 @dataclass
-class Real:
+class Real(Node):
     value: float
 
 
 @dataclass
-class String:
+class String(Node):
     value: str
 
 
 @dataclass
-class Name:
+class Name(Node):
     name: str
 
 
 @dataclass
-class Unary:
+class Unary(Node):
     op: str
     operand: Expression
 
 
 @dataclass
-class Binary:
+class Binary(Node):
     op: str
     left: Expression
     right: Expression
 
 
 @dataclass
-class Subscript:
+class Subscript(Node):
     """An ordinary subscript or a parallel element selected by an index variable."""
 
     name: str
@@ -54,7 +59,7 @@ class Subscript:
 
 
 @dataclass
-class ParallelField:
+class ParallelField(Node):
     """A whole parallel field, with optional subscripts after the dollar marker."""
 
     name: str
@@ -62,7 +67,7 @@ class ParallelField:
 
 
 @dataclass
-class FunctionCall:
+class FunctionCall(Node):
     name: str
     arguments: tuple[Expression, ...] = ()
 
@@ -75,14 +80,14 @@ AssignmentTarget = Name | Subscript | ParallelField
 
 
 @dataclass
-class ConstantDeclaration:
+class ConstantDeclaration(Node):
     name: str
     type_name: Literal["int", "real", "logical", "string"]
     expression: Expression
 
 
 @dataclass
-class VariableDeclaration:
+class VariableDeclaration(Node):
     name: str
     type_name: str
     mode: Mode
@@ -90,13 +95,13 @@ class VariableDeclaration:
 
 
 @dataclass
-class AssociationDeclaration:
+class AssociationDeclaration(Node):
     name: str
     fields: tuple[ParallelField, ...]
 
 
 @dataclass
-class Parameter:
+class Parameter(Node):
     name: str
     type_name: str
     mode: Mode
@@ -111,7 +116,7 @@ Declaration = ConstantDeclaration | VariableDeclaration | AssociationDeclaration
 
 
 @dataclass
-class Assignment:
+class Assignment(Node):
     """An assignment. A plain name string supports the prototype constructor."""
 
     name: str | AssignmentTarget
@@ -119,31 +124,31 @@ class Assignment:
 
 
 @dataclass
-class ProcedureCall:
+class ProcedureCall(Node):
     name: str
     arguments: tuple[Expression, ...] = ()
 
 
 @dataclass
-class Return:
+class Return(Node):
     expression: Expression | None = None
 
 
 @dataclass
-class Release:
+class Release(Node):
     condition: Expression
     association: str
 
 
 @dataclass
-class Allocate:
+class Allocate(Node):
     index_name: str
     association: str
     body: StatementBlock
 
 
 @dataclass
-class If:
+class If(Node):
     """The condition's mode is resolved during semantic analysis."""
 
     condition: Expression
@@ -152,31 +157,31 @@ class If:
 
 
 @dataclass
-class Else:
+class Else(Node):
     body: StatementBlock
 
 
 @dataclass
-class ElseNany:
+class ElseNany(Node):
     body: StatementBlock
 
 
 @dataclass
-class Any:
+class Any(Node):
     condition: Expression
     body: StatementBlock
     else_nany: ElseNany | None = None
 
 
 @dataclass
-class LoopUntil:
+class LoopUntil(Node):
     body: StatementBlock
     condition: Expression
     until_nany: bool = False
 
 
 @dataclass
-class ScalarFor:
+class ScalarFor(Node):
     control: Name | Subscript
     start: Expression
     stop: Expression
@@ -185,13 +190,13 @@ class ScalarFor:
 
 
 @dataclass
-class ScalarWhile:
+class ScalarWhile(Node):
     condition: Expression
     body: StatementBlock
 
 
 @dataclass
-class ParallelFor:
+class ParallelFor(Node):
     index_name: str
     condition: Expression
     body: StatementBlock
@@ -199,14 +204,14 @@ class ParallelFor:
 
 
 @dataclass
-class ParallelWhile:
+class ParallelWhile(Node):
     index_name: str
     condition: Expression
     body: StatementBlock
 
 
 @dataclass
-class Get:
+class Get(Node):
     index_name: str
     condition: Expression
     body: StatementBlock
@@ -214,7 +219,7 @@ class Get:
 
 
 @dataclass
-class Next:
+class Next(Node):
     index_name: str
     field: ParallelField
     body: StatementBlock
@@ -222,13 +227,13 @@ class Next:
 
 
 @dataclass
-class SetScope:
+class SetScope(Node):
     condition: Expression
     body: StatementBlock
 
 
 @dataclass
-class WriteLn:
+class WriteLn(Node):
     """Prototype shorthand. ASC output calls use FunctionCall."""
 
     expression: Expression
@@ -246,14 +251,14 @@ StatementBlock = tuple[Statement, ...]
 
 
 @dataclass
-class MainProgram:
+class MainProgram(Node):
     name: str
     declarations: tuple[Declaration, ...]
     body: StatementBlock
 
 
 @dataclass
-class ProcedureDeclaration:
+class ProcedureDeclaration(Node):
     name: str
     parameters: tuple[Parameter, ...]
     declarations: tuple[Declaration, ...]
@@ -261,7 +266,7 @@ class ProcedureDeclaration:
 
 
 @dataclass
-class FunctionDeclaration:
+class FunctionDeclaration(Node):
     name: str
     parameters: tuple[Parameter, ...]
     return_type: str
@@ -273,5 +278,5 @@ TopLevelUnit = MainProgram | ProcedureDeclaration | FunctionDeclaration
 
 
 @dataclass
-class CompilationUnit:
+class CompilationUnit(Node):
     units: tuple[TopLevelUnit, ...]

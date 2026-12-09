@@ -3,6 +3,7 @@
 from math import prod
 
 import ast_nodes as ast
+from diagnostics import SourceError
 from scalar_codegen import IO_TYPES, LLVM_TYPES, ScalarEmitter
 from semantic import SemanticResult, ValueType
 
@@ -308,7 +309,8 @@ class ParallelEmitter(ScalarEmitter):
             case ast.FunctionCall(_, args):
                 children = args
             case _:
-                raise NotImplementedError(f"Unsupported parallel expression {type(expression).__name__}")
+                raise SourceError(f"Unsupported parallel expression {type(expression).__name__}",
+                                  expression.position)
 
         inputs = [
             (child, self.parallel(child),

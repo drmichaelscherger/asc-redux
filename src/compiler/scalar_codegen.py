@@ -4,6 +4,7 @@ from math import prod
 import struct
 
 import ast_nodes as ast
+from diagnostics import SourceError
 from semantic import SemanticResult, ValueType
 
 
@@ -22,10 +23,10 @@ def real_literal(value: float) -> str:
     return "0x" + struct.pack(">d", value).hex().upper()
 
 
-def llvm_type(value_type: ValueType) -> str:
+def llvm_type(value_type: ValueType, node: ast.Node) -> str:
     if value_type.mode == "scalar" and not value_type.dimensions and value_type.name in LLVM_TYPES:
         return LLVM_TYPES[value_type.name]
-    raise NotImplementedError(f"CPU scalar code generation does not support {value_type}")
+    raise SourceError(f"CPU scalar code generation does not support {value_type}", node.position)
 
 
 class ScalarEmitter:
@@ -116,7 +117,7 @@ class ScalarEmitter:
             self.result_type, name, parameters = "i32", "main", ()
         else:
             self.result_type = (
-                llvm_type(ValueType(unit.return_type)) if isinstance(unit, ast.FunctionDeclaration) else "void"
+                llvm_type(ValueType(unit.return_type), unit) if isinstance(unit, ast.FunctionDeclaration) else "void"
             )
             name, parameters = f"asc.fn.{unit.name}", unit.parameters
 
@@ -155,7 +156,7 @@ class ScalarEmitter:
     def parameter_kind(self, parameter: ast.Parameter) -> str:
         if parameter.dimensions:
             return "ptr"
-        return llvm_type(ValueType(parameter.type_name, parameter.mode))
+        return llvm_type(ValueType(parameter.type_name, parameter.mode), parameter)
 
     def parameter_dimensions(self, parameter: ast.Parameter) -> tuple[int, ...]:
         symbol = self.checked.declarations[id(parameter)]
@@ -173,7 +174,7 @@ class ScalarEmitter:
             self.lines.append(f"  store {kind} {argument}, ptr {address}")
 
     def bind_storage(self, declaration: ast.VariableDeclaration, storage: ValueType) -> None:
-        element_type = llvm_type(ValueType(storage.name, storage.mode))
+        element_type = llvm_type(ValueType(storage.name, storage.mode), declaration)
         self.slot(declaration.name, element_type, storage.dimensions)
 
     def statements(self, statements: ast.StatementBlock) -> bool:
@@ -223,14 +224,15 @@ class ScalarEmitter:
                     if self.scalar_until(body, condition):
                         return True
                 case _:
-                    raise NotImplementedError(
-                        f"CPU scalar code generation does not support {type(statement).__name__}"
+                    raise SourceError(
+                        f"CPU scalar code generation does not support {type(statement).__name__}",
+                        statement.position,
                     )
         return False
 
     def scalar_for(self, loop: ast.ScalarFor) -> None:
         if not isinstance(loop.control, ast.Name):
-            raise NotImplementedError("CPU scalar for-loop control must be a plain variable")
+            raise SourceError("CPU scalar for-loop control must be a plain variable", loop.control.position)
         start = self.expression(loop.start)
         stop = self.expression(loop.stop)
         _, address = self.slots[loop.control.name]
@@ -281,7 +283,7 @@ class ScalarEmitter:
         return False
 
     def expression_kind(self, expression: ast.Expression) -> str:
-        return llvm_type(self.checked.expression_types[id(expression)])
+        return llvm_type(self.checked.expression_types[id(expression)], expression)
 
     def converted_expression(self, expression: ast.Expression, kind: str) -> str:
         value = self.expression(expression)
@@ -387,8 +389,9 @@ class ScalarEmitter:
             case ast.FunctionCall(name, arguments) if name in self.routines:
                 return self.instruction(self.routine_call(name, arguments, kind))
             case _:
-                raise NotImplementedError(
-                    f"CPU scalar code generation does not support {type(expression).__name__}"
+                raise SourceError(
+                    f"CPU scalar code generation does not support {type(expression).__name__}",
+                    expression.position,
                 )
 
     def routine_call(self, name: str, arguments: tuple[ast.Expression, ...], result_type: str) -> str:
@@ -401,7 +404,8 @@ class ScalarEmitter:
         dimensions = self.parameter_dimensions(parameter)
         if parameter.by_reference or dimensions:
             if not isinstance(argument, (ast.Name, ast.Subscript)):
-                raise NotImplementedError("CPU scalar array and var arguments require addressable storage")
+                raise SourceError("CPU scalar array and var arguments require addressable storage",
+                                  argument.position)
             source_kind, address = self.address(argument)
             if not parameter.by_reference:
                 # Capture the value before evaluating any later arguments.
@@ -462,7 +466,7 @@ class ScalarEmitter:
             if reading:
                 kind, address = self.address(argument)
             else:
-                kind = llvm_type(self.checked.expression_types[id(argument)])
+                kind = llvm_type(self.checked.expression_types[id(argument)], argument)
                 value = self.expression(argument)
                 address = self.entry_slot(kind)
                 self.lines.append(f"  store {kind} {value}, ptr {address}")

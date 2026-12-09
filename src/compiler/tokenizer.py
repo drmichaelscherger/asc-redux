@@ -3,6 +3,8 @@
 import re
 from typing import NamedTuple
 
+from diagnostics import SourceError
+
 
 class Token(NamedTuple):
     kind: str
@@ -51,7 +53,7 @@ def _skip_comment(source: str, start: int) -> int:
         depth += 1 if delimiter.group() == "/*" else -1
         if depth == 0:
             return delimiter.end()
-    raise SyntaxError(f"Unterminated comment at index {start}")
+    raise SourceError("Unterminated comment", start)
 
 
 def _read_string(source: str, start: int) -> tuple[str, int]:
@@ -63,7 +65,7 @@ def _read_string(source: str, start: int) -> tuple[str, int]:
         if character == '"':
             return "".join(characters), index
         if character in "\r\n":
-            raise SyntaxError(f"Line break in string literal at index {index - 1}")
+            raise SourceError("Line break in string literal", index - 1)
         if character != "\\":
             characters.append(character)
             continue
@@ -76,16 +78,16 @@ def _read_string(source: str, start: int) -> tuple[str, int]:
         elif escape == "u":
             match = UNICODE_ESCAPE.match(source, index)
             if match is None:
-                raise SyntaxError(f"Malformed Unicode escape at index {escape_pos}")
+                raise SourceError("Malformed Unicode escape", escape_pos)
             codepoint = int(match[1], 16)
             if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
-                raise SyntaxError(f"Invalid Unicode scalar escape at index {escape_pos}")
+                raise SourceError("Invalid Unicode scalar escape", escape_pos)
             characters.append(chr(codepoint))
             index = match.end()
         else:
-            raise SyntaxError(f"Invalid string escape at index {escape_pos}")
+            raise SourceError("Invalid string escape", escape_pos)
 
-    raise SyntaxError(f"Unterminated string literal at index {start}")
+    raise SourceError("Unterminated string literal", start)
 
 
 def tokenize(code: str | bytes) -> list[Token]:
@@ -94,10 +96,11 @@ def tokenize(code: str | bytes) -> list[Token]:
         try:
             code = code.decode("utf-8")
         except UnicodeDecodeError as error:
-            raise SyntaxError(f"Invalid UTF-8 at byte offset {error.start}") from None
+            position = len(code[:error.start].decode("utf-8"))
+            raise SourceError("Invalid UTF-8", position) from None
     surrogate = SURROGATE.search(code)
     if surrogate is not None:
-        raise SyntaxError(f"Invalid Unicode scalar at index {surrogate.start()}")
+        raise SourceError("Invalid Unicode scalar", surrogate.start())
 
     tokens: list[Token] = []
     index = 0
@@ -113,7 +116,7 @@ def tokenize(code: str | bytes) -> list[Token]:
 
         match = TOKEN_PATTERN.match(code, start)
         if match is None:
-            raise SyntaxError(f"Unexpected character {code[start]!r} at index {start}")
+            raise SourceError(f"Unexpected character {code[start]!r}", start)
         spelling = match.group()
         kind = match.lastgroup
         assert kind is not None
@@ -128,20 +131,20 @@ def tokenize(code: str | bytes) -> list[Token]:
             kind = OPERATORS[spelling]
         elif kind in ("INT", "REAL"):
             if NUMBER_SUFFIX.match(code, index):
-                raise SyntaxError(f"Malformed numeric literal at index {start}")
+                raise SourceError("Malformed numeric literal", start)
             if kind == "REAL":
                 value = float(spelling)
             else:
                 base = {"0b": 2, "0o": 8, "0x": 16}.get(spelling[:2], 10)
                 if base == 10 and len(spelling) > 1 and spelling.startswith("0"):
-                    raise SyntaxError(f"Leading zero in decimal integer at index {start}")
+                    raise SourceError("Leading zero in decimal integer", start)
                 try:
                     value = int(spelling, base)
                 except ValueError:
-                    raise SyntaxError(f"Integer literal out of range at index {start}") from None
+                    raise SourceError("Integer literal out of range", start) from None
                 # The parser applies the sign. This magnitude is valid only with minus.
                 if value > 1 << 63:
-                    raise SyntaxError(f"Integer literal out of range at index {start}")
+                    raise SourceError("Integer literal out of range", start)
 
         tokens.append(Token(kind, value, start))
 

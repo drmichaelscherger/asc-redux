@@ -1,0 +1,3 @@
+2:18: error: Integer literal out of range
+    defint(Huge, 9223372036854775808);
+                 ^

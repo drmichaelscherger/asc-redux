@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Literal, cast
 
 import ast_nodes as ast
+from diagnostics import SourceError
 from tokenizer import Token, tokenize
 
 
@@ -21,9 +22,13 @@ def _kind(tokens: list[Token], index: int) -> str | None:
     return tokens[index].kind if index < len(tokens) else None
 
 
-def _expected(tokens: list[Token], index: int, description: str) -> SyntaxError:
-    location = f"at index {tokens[index].pos}" if index < len(tokens) else "at end of input"
-    return SyntaxError(f"Expected {description} {location}")
+def _position(tokens: list[Token], index: int) -> int | None:
+    return tokens[index].pos if index < len(tokens) else None
+
+
+def _expected(tokens: list[Token], index: int, description: str) -> SourceError:
+    position = _position(tokens, index)
+    return SourceError(f"Expected {description}", position)
 
 
 def _expect(tokens: list[Token], index: int, kind: str) -> int:
@@ -49,10 +54,10 @@ def _operator_chain(
         right, index = operand(tokens, index + 1)
         if token.kind in _LOGICAL_OPERATORS:
             if not (_can_be_logical(left) and _can_be_logical(right)):
-                raise SyntaxError(f"Expected logical operands at index {token.pos}")
+                raise SourceError("Expected logical operands", token.pos)
         elif _is_logical_expression(left) or _is_logical_expression(right):
-            raise SyntaxError(f"Expected value operands at index {token.pos}")
-        left = ast.Binary(str(token.value), left, right)
+            raise SourceError("Expected value operands", token.pos)
+        left = ast.Binary(str(token.value), left, right, position=token.pos)
     return left, index
 
 
@@ -108,18 +113,19 @@ def parse_compilation_unit(
             raise RuntimeError("Top-level unit parser returned an invalid token index")
         if isinstance(unit, ast.MainProgram):
             if has_main:
-                raise SyntaxError(f"Duplicate entry procedure at index {tokens[index].pos}")
+                raise SourceError("Duplicate entry procedure", tokens[index].pos)
             has_main = True
         units.append(unit)
         index = next_index
     if not has_main:
-        raise SyntaxError("Expected exactly one 'procedure main()'")
+        raise SourceError("Expected exactly one 'procedure main()'")
     return ast.CompilationUnit(tuple(units))
 
 
 def parse_procedure_declaration(
     tokens: list[Token], index: int
 ) -> tuple[ast.ProcedureDeclaration | ast.MainProgram, int]:
+    position = _position(tokens, index)
     index = _expect(tokens, index, "PROCEDURE")
     is_entry = _kind(tokens, index) == "MAIN"
     if is_entry:
@@ -133,19 +139,20 @@ def parse_procedure_declaration(
     body, index = parse_statement_block(tokens, index, "ENDPROCEDURE")
     index = _expect(tokens, index, "SEMICOLON")
     if is_entry:
-        return ast.MainProgram(name, declarations, body), index
-    return ast.ProcedureDeclaration(name, parameters, declarations, body), index
+        return ast.MainProgram(name, declarations, body, position=position), index
+    return ast.ProcedureDeclaration(name, parameters, declarations, body, position=position), index
 
 
 def parse_function_declaration(
     tokens: list[Token], index: int
 ) -> tuple[ast.FunctionDeclaration, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, _expect(tokens, index, "FUNCTION"))
     parameters, index = parse_parameter_list(tokens, index)
     return_type, index = parse_scalar_return_type(tokens, _expect(tokens, index, "RETURNS"))
     declarations, index = parse_declaration_section(tokens, index)
     body, index = parse_statement_block(tokens, index, "ENDFUNCTION")
-    return ast.FunctionDeclaration(name, parameters, return_type, declarations, body), _expect(tokens, index, "SEMICOLON")
+    return ast.FunctionDeclaration(name, parameters, return_type, declarations, body, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_scalar_return_type(tokens: list[Token], index: int) -> tuple[str, int]:
@@ -164,7 +171,7 @@ def parse_program(source: str) -> tuple[list[tuple[str, ast.Expression]], ast.Ex
         index = _expect(tokens, index, "SEMICOLON")
     expression, index = parse_additive_expression(tokens, index)
     if index != len(tokens):
-        raise SyntaxError(f"Unexpected token at index {tokens[index].pos}")
+        raise SourceError("Unexpected token", tokens[index].pos)
     return declarations, _prototype_expression(expression)
 
 
@@ -229,13 +236,15 @@ def _variable_spec(
 
 
 def parse_scalar_declaration(tokens: list[Token], index: int) -> tuple[ast.VariableDeclaration, int]:
+    position = _position(tokens, index)
     name, type_name, dimensions, index = _variable_spec(tokens, index, "scalar")
-    return ast.VariableDeclaration(name, type_name, "scalar", dimensions), _expect(tokens, index, "SEMICOLON")
+    return ast.VariableDeclaration(name, type_name, "scalar", dimensions, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_parallel_declaration(tokens: list[Token], index: int) -> tuple[ast.VariableDeclaration, int]:
+    position = _position(tokens, index)
     name, type_name, dimensions, index = _variable_spec(tokens, index, "parallel")
-    return ast.VariableDeclaration(name, type_name, "parallel", dimensions), _expect(tokens, index, "SEMICOLON")
+    return ast.VariableDeclaration(name, type_name, "parallel", dimensions, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_variable_declaration(tokens: list[Token], index: int) -> tuple[ast.VariableDeclaration, int]:
@@ -245,9 +254,10 @@ def parse_variable_declaration(tokens: list[Token], index: int) -> tuple[ast.Var
 
 
 def _parse_parameter(tokens: list[Token], index: int, mode: ast.Mode) -> tuple[ast.Parameter, int]:
+    position = _position(tokens, index)
     by_reference = _kind(tokens, index) == "VAR"
     name, type_name, dimensions, index = _variable_spec(tokens, index + int(by_reference), mode)
-    return ast.Parameter(name, type_name, mode, dimensions, by_reference), index
+    return ast.Parameter(name, type_name, mode, dimensions, by_reference, position=position), index
 
 
 def parse_scalar_parameter(tokens: list[Token], index: int) -> tuple[ast.Parameter, int]:
@@ -281,11 +291,12 @@ def _constant_definition(
     tokens: list[Token], index: int, keyword: str,
     type_name: Literal["int", "real", "logical", "string"], parse_value: ExpressionParser
 ) -> tuple[ast.ConstantDeclaration, int]:
+    position = _position(tokens, index)
     index = _expect(tokens, _expect(tokens, index, keyword), "LPAREN")
     name, index = _identifier(tokens, index)
     expression, index = parse_value(tokens, _expect(tokens, index, "COMMA"))
     index = _expect(tokens, index, "RPAREN")
-    return ast.ConstantDeclaration(name, type_name, expression), _expect(tokens, index, "SEMICOLON")
+    return ast.ConstantDeclaration(name, type_name, expression, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def _numeric_definition_value(
@@ -296,9 +307,9 @@ def _numeric_definition_value(
     name, index = parse_constant_reference(tokens, index)
     if _kind(tokens, index) not in ("PLUS", "MINUS"):
         raise _expected(tokens, index, "'+' or '-'")
-    operator = str(tokens[index].value)
+    token = tokens[index]
     literal, index = parse_literal(tokens, index + 1)
-    return ast.Binary(operator, name, literal), index
+    return ast.Binary(str(token.value), name, literal, position=token.pos), index
 
 
 def parse_integer_definition_value(tokens: list[Token], index: int) -> tuple[ast.Expression, int]:
@@ -339,19 +350,21 @@ def parse_constant_definition(tokens: list[Token], index: int) -> tuple[ast.Cons
 
 
 def parse_parallel_field_reference(tokens: list[Token], index: int) -> tuple[ast.ParallelField, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
     dimensions, index = parse_parallel_dimensions(tokens, index)
-    return ast.ParallelField(name, dimensions), index
+    return ast.ParallelField(name, dimensions, position=position), index
 
 
 def parse_association_declaration(tokens: list[Token], index: int) -> tuple[ast.AssociationDeclaration, int]:
+    position = _position(tokens, index)
     field, index = parse_parallel_field_reference(tokens, _expect(tokens, index, "ASSOCIATE"))
     fields = [field]
     while _kind(tokens, index) == "COMMA":
         field, index = parse_parallel_field_reference(tokens, index + 1)
         fields.append(field)
     name, index = _identifier(tokens, _expect(tokens, index, "WITH"))
-    return ast.AssociationDeclaration(name, tuple(fields)), _expect(tokens, index, "SEMICOLON")
+    return ast.AssociationDeclaration(name, tuple(fields), position=position), _expect(tokens, index, "SEMICOLON")
 
 
 # Statements
@@ -386,7 +399,7 @@ def parse_statement(tokens: list[Token], index: int) -> tuple[ast.Statement, int
 def parse_simple_statement(tokens: list[Token], index: int) -> tuple[ast.Statement, int]:
     kind = _kind(tokens, index)
     if kind == "MAIN" and _kind(tokens, index + 1) == "LPAREN":
-        raise SyntaxError(f"The entry procedure cannot be called at index {tokens[index].pos}")
+        raise SourceError("The entry procedure cannot be called", tokens[index].pos)
     if kind == "RELEASE":
         return parse_release_statement(tokens, index)
     if kind == "RETURN":
@@ -399,9 +412,10 @@ def parse_simple_statement(tokens: list[Token], index: int) -> tuple[ast.Stateme
 
 
 def parse_assignment_statement(tokens: list[Token], index: int) -> tuple[ast.Assignment, int]:
+    position = _position(tokens, index)
     target, index = parse_assignment_target(tokens, index)
     value, index = parse_expression(tokens, _expect(tokens, index, "ASSIGN"))
-    return ast.Assignment(target.name if isinstance(target, ast.Name) else target, value), _expect(tokens, index, "SEMICOLON")
+    return ast.Assignment(target.name if isinstance(target, ast.Name) else target, value, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_assignment(tokens: list[Token], index: int) -> tuple[ast.Assignment, int]:
@@ -409,23 +423,26 @@ def parse_assignment(tokens: list[Token], index: int) -> tuple[ast.Assignment, i
 
 
 def parse_procedure_call_statement(tokens: list[Token], index: int) -> tuple[ast.ProcedureCall, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
     arguments, index = parse_argument_list(tokens, index)
-    return ast.ProcedureCall(name, arguments), _expect(tokens, index, "SEMICOLON")
+    return ast.ProcedureCall(name, arguments, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_return_statement(tokens: list[Token], index: int) -> tuple[ast.Return, int]:
+    position = _position(tokens, index)
     index = _expect(tokens, index, "RETURN")
     expression = None
     if _kind(tokens, index) != "SEMICOLON":
         expression, index = parse_expression(tokens, index)
-    return ast.Return(expression), _expect(tokens, index, "SEMICOLON")
+    return ast.Return(expression, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_release_statement(tokens: list[Token], index: int) -> tuple[ast.Release, int]:
+    position = _position(tokens, index)
     condition, index = parse_conditional_expression(tokens, _expect(tokens, index, "RELEASE"))
     association, index = _identifier(tokens, _expect(tokens, index, "FROM"))
-    return ast.Release(condition, association), _expect(tokens, index, "SEMICOLON")
+    return ast.Release(condition, association, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def _index_header(tokens: list[Token], index: int, kind: str) -> tuple[str, int]:
@@ -434,13 +451,15 @@ def _index_header(tokens: list[Token], index: int, kind: str) -> tuple[str, int]
 
 
 def parse_allocate_block(tokens: list[Token], index: int) -> tuple[ast.Allocate, int]:
+    position = _position(tokens, index)
     name, index = _index_header(tokens, index, "ALLOCATE")
     association, index = _identifier(tokens, index)
     body, index = parse_statement_block(tokens, _expect(tokens, index, "SEMICOLON"), "ENDALLOCATE")
-    return ast.Allocate(name, association, body), _expect(tokens, index, "SEMICOLON")
+    return ast.Allocate(name, association, body, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_if_statement(tokens: list[Token], index: int) -> tuple[ast.If, int]:
+    position = _position(tokens, index)
     condition, index = parse_conditional_expression(tokens, _expect(tokens, index, "IF"))
     index = _expect(tokens, index, "THEN")
     body, index = _statements_until(tokens, index, ("ELSE", "ELSENANY", "ENDIF"))
@@ -450,7 +469,7 @@ def parse_if_statement(tokens: list[Token], index: int) -> tuple[ast.If, int]:
         alternate_body, index = _statements_until(tokens, index + 1, ("ENDIF",))
         alternative = ast.Else(alternate_body) if kind == "ELSE" else ast.ElseNany(alternate_body)
     index = _expect(tokens, index, "ENDIF")
-    return ast.If(condition, body, alternative), _expect(tokens, index, "SEMICOLON")
+    return ast.If(condition, body, alternative, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def _body_with_elsenany(
@@ -465,9 +484,10 @@ def _body_with_elsenany(
 
 
 def parse_any_statement(tokens: list[Token], index: int) -> tuple[ast.Any, int]:
+    position = _position(tokens, index)
     condition, index = parse_conditional_expression(tokens, _expect(tokens, index, "ANY"))
     body, alternative, index = _body_with_elsenany(tokens, index, "ENDANY")
-    return ast.Any(condition, body, alternative), index
+    return ast.Any(condition, body, alternative, position=position), index
 
 
 def parse_loop_statement(tokens: list[Token], index: int) -> tuple[ast.Statement, int]:
@@ -493,13 +513,15 @@ def parse_until_clause(tokens: list[Token], index: int) -> tuple[ast.Expression,
 
 
 def parse_loop_until_statement(tokens: list[Token], index: int) -> tuple[ast.LoopUntil, int]:
+    position = _position(tokens, index)
     body, index = _statements_until(tokens, _expect(tokens, index, "LOOP"), ("UNTIL",))
     condition, until_nany, index = parse_until_clause(tokens, index)
     index = _expect(tokens, index, "ENDLOOP")
-    return ast.LoopUntil(body, condition, until_nany), _expect(tokens, index, "SEMICOLON")
+    return ast.LoopUntil(body, condition, until_nany, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_scalar_for_statement(tokens: list[Token], index: int) -> tuple[ast.ScalarFor, int]:
+    position = _position(tokens, index)
     control, index = parse_scalar_variable(tokens, _expect(tokens, index, "FOR"))
     start, index = parse_expression(tokens, _expect(tokens, index, "ASSIGN"))
     if _kind(tokens, index) not in ("TO", "DOWNTO"):
@@ -507,49 +529,55 @@ def parse_scalar_for_statement(tokens: list[Token], index: int) -> tuple[ast.Sca
     direction = cast(Literal["to", "downto"], tokens[index].value)
     stop, index = parse_expression(tokens, index + 1)
     body, index = parse_statement_block(tokens, _expect(tokens, index, "DO"), "ENDFOR")
-    return ast.ScalarFor(control, start, stop, direction, body), _expect(tokens, index, "SEMICOLON")
+    return ast.ScalarFor(control, start, stop, direction, body, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_scalar_while_statement(tokens: list[Token], index: int) -> tuple[ast.ScalarWhile, int]:
+    position = _position(tokens, index)
     index = _expect(tokens, _expect(tokens, index, "WHILE"), "LPAREN")
     condition, index = parse_conditional_expression(tokens, index)
     index = _expect(tokens, index, "RPAREN")
     body, index = parse_statement_block(tokens, _expect(tokens, index, "DO"), "ENDWHILE")
-    return ast.ScalarWhile(condition, body), _expect(tokens, index, "SEMICOLON")
+    return ast.ScalarWhile(condition, body, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_parallel_for_statement(tokens: list[Token], index: int) -> tuple[ast.ParallelFor, int]:
+    position = _position(tokens, index)
     name, index = _index_header(tokens, index, "FOR")
     condition, index = parse_conditional_expression(tokens, index)
     body, alternative, index = _body_with_elsenany(tokens, _expect(tokens, index, "DO"), "ENDFOR")
-    return ast.ParallelFor(name, condition, body, alternative), index
+    return ast.ParallelFor(name, condition, body, alternative, position=position), index
 
 
 def parse_parallel_while_statement(tokens: list[Token], index: int) -> tuple[ast.ParallelWhile, int]:
+    position = _position(tokens, index)
     name, index = _index_header(tokens, index, "WHILE")
     condition, index = parse_conditional_expression(tokens, index)
     body, index = parse_statement_block(tokens, _expect(tokens, index, "DO"), "ENDWHILE")
-    return ast.ParallelWhile(name, condition, body), _expect(tokens, index, "SEMICOLON")
+    return ast.ParallelWhile(name, condition, body, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_get_statement(tokens: list[Token], index: int) -> tuple[ast.Get, int]:
+    position = _position(tokens, index)
     name, index = _index_header(tokens, index, "GET")
     condition, index = parse_conditional_expression(tokens, index)
     body, alternative, index = _body_with_elsenany(tokens, index, "ENDGET")
-    return ast.Get(name, condition, body, alternative), index
+    return ast.Get(name, condition, body, alternative, position=position), index
 
 
 def parse_next_statement(tokens: list[Token], index: int) -> tuple[ast.Next, int]:
+    position = _position(tokens, index)
     name, index = _index_header(tokens, index, "NEXT")
     field, index = parse_parallel_variable(tokens, index)
     body, alternative, index = _body_with_elsenany(tokens, index, "ENDNEXT")
-    return ast.Next(name, field, body, alternative), index
+    return ast.Next(name, field, body, alternative, position=position), index
 
 
 def parse_setscope_statement(tokens: list[Token], index: int) -> tuple[ast.SetScope, int]:
+    position = _position(tokens, index)
     condition, index = parse_conditional_expression(tokens, _expect(tokens, index, "SETSCOPE"))
     body, index = parse_statement_block(tokens, index, "ENDSETSCOPE")
-    return ast.SetScope(condition, body), _expect(tokens, index, "SEMICOLON")
+    return ast.SetScope(condition, body, position=position), _expect(tokens, index, "SEMICOLON")
 
 
 def parse_writeln(tokens: list[Token], index: int) -> tuple[ast.WriteLn, int]:
@@ -576,14 +604,15 @@ def _prototype_expression(expression: ast.Expression) -> ast.Expression:
 
 
 def parse_integer_constant(tokens: list[Token], index: int) -> tuple[ast.Integer, int]:
+    position = _position(tokens, index)
     negative = _kind(tokens, index) == "MINUS"
     if _kind(tokens, index) in ("PLUS", "MINUS"):
         index += 1
     end = _expect(tokens, index, "INT")
     value = int(tokens[index].value)
     if not negative and value >= 1 << 63:
-        raise SyntaxError(f"Integer literal out of range at index {tokens[index].pos}")
-    return ast.Integer(-value if negative else value), end
+        raise SourceError("Integer literal out of range", tokens[index].pos)
+    return ast.Integer(-value if negative else value, position=position), end
 
 
 def parse_integer(tokens: list[Token], index: int) -> tuple[ast.Integer, int]:
@@ -592,17 +621,18 @@ def parse_integer(tokens: list[Token], index: int) -> tuple[ast.Integer, int]:
 
 
 def parse_real_constant(tokens: list[Token], index: int) -> tuple[ast.Real, int]:
+    position = _position(tokens, index)
     negative = _kind(tokens, index) == "MINUS"
     if _kind(tokens, index) in ("PLUS", "MINUS"):
         index += 1
     end = _expect(tokens, index, "REAL")
     value = float(tokens[index].value)
-    return ast.Real(-value if negative else value), end
+    return ast.Real(-value if negative else value, position=position), end
 
 
 def parse_string_constant(tokens: list[Token], index: int) -> tuple[ast.String, int]:
     end = _expect(tokens, index, "STRING")
-    return ast.String(str(tokens[index].value)), end
+    return ast.String(str(tokens[index].value), position=tokens[index].pos), end
 
 
 def parse_boolean_constant(tokens: list[Token], index: int) -> tuple[ast.Name, int]:
@@ -612,8 +642,9 @@ def parse_boolean_constant(tokens: list[Token], index: int) -> tuple[ast.Name, i
 
 
 def parse_constant_reference(tokens: list[Token], index: int) -> tuple[ast.Name, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
-    return ast.Name(name), index
+    return ast.Name(name, position=position), index
 
 
 def parse_scalar_subscripts(tokens: list[Token], index: int) -> tuple[tuple[ast.Expression, ...], int]:
@@ -622,23 +653,26 @@ def parse_scalar_subscripts(tokens: list[Token], index: int) -> tuple[tuple[ast.
 
 
 def parse_scalar_variable(tokens: list[Token], index: int) -> tuple[ast.Name | ast.Subscript, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
     if _kind(tokens, index) == "LBRACKET":
         entries, index = parse_scalar_subscripts(tokens, index)
-        return ast.Subscript(name, entries), index
-    return ast.Name(name), index
+        return ast.Subscript(name, entries, position=position), index
+    return ast.Name(name, position=position), index
 
 
 def parse_parallel_variable(tokens: list[Token], index: int) -> tuple[ast.ParallelField, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
     index = _expect(tokens, _expect(tokens, index, "LBRACKET"), "DOLLAR")
     entries: tuple[ast.Expression, ...] = ()
     if _kind(tokens, index) == "COMMA":
         entries, index = _expression_list(tokens, index + 1, parse_expression)
-    return ast.ParallelField(name, entries), _expect(tokens, index, "RBRACKET")
+    return ast.ParallelField(name, entries, position=position), _expect(tokens, index, "RBRACKET")
 
 
 def parse_parallel_element_reference(tokens: list[Token], index: int) -> tuple[ast.Subscript, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
     index = _expect(tokens, index, "LBRACKET")
     row, index = parse_constant_reference(tokens, index)
@@ -646,7 +680,7 @@ def parse_parallel_element_reference(tokens: list[Token], index: int) -> tuple[a
     if _kind(tokens, index) == "COMMA":
         subscripts, index = _expression_list(tokens, index + 1, parse_expression)
         entries += subscripts
-    return ast.Subscript(name, entries), _expect(tokens, index, "RBRACKET")
+    return ast.Subscript(name, entries, position=position), _expect(tokens, index, "RBRACKET")
 
 
 def parse_assignment_target(tokens: list[Token], index: int) -> tuple[ast.AssignmentTarget, int]:
@@ -665,9 +699,10 @@ def parse_argument_list(tokens: list[Token], index: int) -> tuple[tuple[ast.Expr
 
 
 def parse_function_call_expression(tokens: list[Token], index: int) -> tuple[ast.FunctionCall, int]:
+    position = _position(tokens, index)
     name, index = _identifier(tokens, index)
     arguments, index = parse_argument_list(tokens, index)
-    return ast.FunctionCall(name, arguments), index
+    return ast.FunctionCall(name, arguments, position=position), index
 
 
 def parse_value_primary(tokens: list[Token], index: int) -> tuple[ast.Expression, int]:
@@ -693,11 +728,11 @@ def _unary_value(
 ) -> tuple[ast.Expression, int]:
     operators = []
     while _kind(tokens, index) in ("PLUS", "MINUS", "BITWISE_NOT"):
-        operators.append(str(tokens[index].value))
+        operators.append(tokens[index])
         index += 1
 
     # The sign nearest a literal participates in its range check and preserves negative zero.
-    signed_index = index - 1 if operators and operators[-1] in ("+", "-") else index
+    signed_index = index - 1 if operators and operators[-1].value in ("+", "-") else index
     kind = _kind(tokens, index)
     if signed_index != index and (kind == "INT" or (allow_real and kind == "REAL")):
         parse_literal = parse_integer_constant if kind == "INT" else parse_real_constant
@@ -708,7 +743,7 @@ def _unary_value(
     if operators and _is_logical_expression(expression):
         raise _expected(tokens, signed_index, "a value operand")
     for operator in reversed(operators):
-        expression = ast.Unary(operator, expression)
+        expression = ast.Unary(str(operator.value), expression, position=operator.pos)
     return expression, index
 
 
@@ -747,8 +782,8 @@ def _comparison_tail(tokens: list[Token], index: int, left: ast.Expression) -> t
     position = tokens[index].pos
     right, index = parse_value_expression(tokens, index + 1)
     if _is_logical_expression(left) or _is_logical_expression(right):
-        raise SyntaxError(f"Expected comparison value operands at index {position}")
-    return ast.Binary(operator, left, right), index
+        raise SourceError("Expected comparison value operands", position)
+    return ast.Binary(operator, left, right, position=position), index
 
 
 def parse_comparison_expression(tokens: list[Token], index: int) -> tuple[ast.Binary, int]:
@@ -772,8 +807,8 @@ def parse_logical_not_expression(tokens: list[Token], index: int) -> tuple[ast.E
     expression, index = parse_logical_primary(tokens, index)
     if count and not _can_be_logical(expression):
         raise _expected(tokens, start + count, "a logical operand")
-    for _ in range(count):
-        expression = ast.Unary("!", expression)
+    for operator in reversed(tokens[start:start + count]):
+        expression = ast.Unary("!", expression, position=operator.pos)
     return expression, index
 
 

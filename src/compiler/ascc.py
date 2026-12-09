@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 from pprint import pprint
 
+from diagnostics import SourceError, format_error
 from parallel_codegen import ParallelEmitter
 from parser import parse_compilation_unit
 from scalar_codegen import ScalarEmitter
@@ -94,25 +95,22 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        unit = parse_compilation_unit(args.source_file.read_bytes())
-    except (OSError, SyntaxError) as error:
-        print(f"{args.source_file}: {error}", file=sys.stderr)
+        source = args.source_file.read_bytes()
+    except OSError as error:
+        print(f"{args.source_file}: error: {error.strerror}", file=sys.stderr)
         return 1
 
-    if args.dump_ast:
-        pprint(unit)
-        return 0
     try:
+        unit = parse_compilation_unit(source)
+        if args.dump_ast:
+            pprint(unit)
+            return 0
         checked = analyze(unit)
-    except SyntaxError as error:
-        print(f"{args.source_file}: {error}", file=sys.stderr)
+        if not args.check:
+            emit_program(checked, target=args.target, output=args.output, executable=args.exe)
+    except SourceError as error:
+        print(format_error(args.source_file, source, error), file=sys.stderr)
         return 1
-
-    if args.check:
-        return 0
-
-    try:
-        emit_program(checked, target=args.target, output=args.output, executable=args.exe)
     except (NotImplementedError, OSError, subprocess.CalledProcessError) as error:
         print(f"{cli.prog}: {error}", file=sys.stderr)
         return 1

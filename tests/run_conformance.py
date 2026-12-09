@@ -34,6 +34,12 @@ def check_case(source: Path, category: str, frontend_only: bool) -> str | None:
         if category == "reject":
             if compiled.returncode != 1 or not compiled.stderr.strip() or "Traceback" in compiled.stderr:
                 return "expected a compiler diagnostic and exit status 1"
+            diagnostic = source.with_suffix(".stderr")
+            if diagnostic.is_file():
+                expected = f"{source}:" + diagnostic.read_text(encoding="utf-8")
+                if compiled.stdout or compiled.stderr != expected:
+                    return (f"expected empty stdout and stderr {expected!r}; "
+                            f"received stdout {compiled.stdout!r} and stderr {compiled.stderr!r}")
             return None
         if compiled.returncode:
             return compiled.stderr.strip() or f"compiler exited with status {compiled.returncode}"

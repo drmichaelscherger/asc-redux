@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Compiler
+
+- Report ASC source errors with 1-based line and column numbers, a source excerpt, and a caret.
+
 ## 0.2.0
 
 ### Distribution
