@@ -1,6 +1,6 @@
 # ASC v0.1 conformance programs
 
-Each ASC source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics, or `make -C tests frontend-test` for syntax and semantic checks. Run `make -C tests legacy-test` to compile and run the adapted programs in `legacy-tests/` against their expected output. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
+Each ASC source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics across the full suite, including the adapted programs in `tests/legacy/`. Run `make -C tests frontend-test` for syntax and semantic checks across the same cases, or `make -C tests legacy-test` to compile and run only the adapted programs against their expected output. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
 
 | Directory | Expected outcome |
 |---|---|

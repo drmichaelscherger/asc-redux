@@ -1179,6 +1179,11 @@ int asc_stream_write(int64_t handle, int line, size_t count, const asc_io_item *
         return 0;
     }
     for (size_t i = 0; i < count; ++i) {
+        // write one space before each item after the first
+        if (i > 0 && fputc(' ', file) == EOF) {
+            return 0;
+        }
+
         const void *data = items[i].address;
         int success;
         switch (items[i].kind) {

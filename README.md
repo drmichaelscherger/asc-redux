@@ -25,16 +25,17 @@ the CPU runtime as needed and links it automatically.
 | `src/compiler/` | Compiler source |
 | `src/runtime/` | Runtime source and direct C tests |
 | `tests/` | ASC language conformance suite |
-| `legacy-tests/` | ASC examples adapted from the original test suite |
+| `tests/legacy/` | ASC examples adapted from the original test suite |
 | `archive/` | Historical ASC material |
 
 The legacy examples use the current `procedure main()` entry syntax
-and explicit declarations for block-bound row selectors. They run
-separately from the conformance suite.
+and explicit declarations for block-bound row selectors. The conformance
+suite includes them in the default test run.
 
 ## Check the version
 
-`bin/ascc --version` prints the compiler version without a source file.
+`bin/ascc -v` and `bin/ascc --version` print the version banner without a
+source file. Running `bin/ascc` by itself reports `ascc: error: no input files`.
 `make --no-print-directory -C src/runtime version` prints the runtime source
 version without building it. C and C++ callers can include `asc_runtime.h` and
 call `asc_runtime_version()` to query the version of the linked library.
@@ -84,7 +85,7 @@ value and index reductions, and scalar and collective stream I/O.
 
 | Command from the repository root | What it checks |
 |---|---|
-| `make -C tests PYTHON=python3.14 test` | Compiles valid ASC programs to LLVM IR, links them with the CPU runtime, and verifies output and runtime errors. Also checks compiler rejection of invalid programs. |
+| `make -C tests PYTHON=python3.14 test` | Runs the full native conformance suite, including the adapted historical programs, and checks compiler and runtime diagnostics. |
 | `make -C tests PYTHON=python3.14 legacy-test` | Compiles and runs the adapted historical programs and compares their output against the fixtures. |
 | `make -C tests PYTHON=python3.14 frontend-test` | Checks syntax and semantics through the compiler's `--check` mode. |
 

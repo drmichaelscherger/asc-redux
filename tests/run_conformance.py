@@ -85,20 +85,18 @@ def main() -> int:
         "run": "Programs that should compile and run",
         "fatal": "Programs that should report runtime errors",
         "reject": "Programs the compiler should reject",
+        "legacy": "Adapted historical programs",
     }
     if args.frontend_only:
         sections["run"] = "Runnable programs the frontend should accept"
         sections["fatal"] = "Runtime-error programs the frontend should accept"
     if args.legacy:
-        sections = {"legacy-tests": "Adapted historical programs"}
+        sections = {"legacy": sections["legacy"]}
     print("ASC frontend checks" if args.frontend_only else "ASC native conformance (CPU)")
     total_passed = total = 0
     for category, title in sections.items():
         print(f"\n=== {title} ({category}/) ===")
-        if args.legacy:
-            cases = sorted((ROOT / category).rglob("*.asc"))
-        else:
-            cases = sorted((ROOT / "tests" / category).glob("*.asc"))
+        cases = sorted((ROOT / "tests" / category).rglob("*.asc"))
         passed = 0
         for source in cases:
             try:

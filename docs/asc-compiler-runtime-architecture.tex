@@ -295,7 +295,8 @@ make -C tests PYTHON=python3.14 test
 \end{lstlisting}
 The compiler suite also checks rejection of invalid programs. Use
 \texttt{frontend-test} in the same Makefile for syntax and semantics alone.
-Historical programs live in \texttt{legacy-tests/} and \texttt{archive/}.
+The full suite includes the adapted historical programs in
+\texttt{tests/legacy/}. Original historical material lives in \texttt{archive/}.
 \begin{center}
 \begin{tikzpicture}[node distance=4mm]
 \node[box] (a) {Scalar LLVM\\path};
