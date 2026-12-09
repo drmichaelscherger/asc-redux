@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 
+/* Return the version of the linked runtime as a static string. */
+const char *asc_runtime_version(void);
+
 /* Backend-owned execution state and parallel field storage. */
 typedef struct asc_context asc_context;
 typedef struct asc_field asc_field;

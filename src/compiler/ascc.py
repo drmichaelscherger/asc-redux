@@ -45,6 +45,9 @@ def emit_program(unit: SemanticResult, *, target: str, output: Path, executable:
 
 def main(argv: list[str] | None = None) -> int:
     cli = argparse.ArgumentParser(description="ASC Compiler")
+    version_file = Path(__file__).resolve().parents[2] / "VERSION"
+    version = version_file.read_text(encoding="utf-8").strip()
+    cli.add_argument("--version", action="version", version=f"ascc {version}")
     cli.add_argument("source_file", type=Path, help="ASC source file")
     cli.add_argument("--target", default="cpu", choices=["cpu"], help="execution target")
     cli.add_argument("--output", "-o", type=Path, default=Path("a.ll"), help="LLVM IR output path")

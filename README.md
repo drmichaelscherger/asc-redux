@@ -30,8 +30,17 @@ the CPU runtime as needed and links it automatically.
 
 The legacy examples use the current `procedure main()` entry syntax
 and explicit declarations for block-bound row selectors. They run
-separately from the conformance suite. Some still expose gaps in
-index-reduction access and CPU support for multiple associations.
+separately from the conformance suite.
+
+## Check the version
+
+`bin/ascc --version` prints the compiler version without a source file.
+`make --no-print-directory -C src/runtime version` prints the runtime source
+version without building it. C and C++ callers can include `asc_runtime.h` and
+call `asc_runtime_version()` to query the version of the linked library.
+
+The compiler and runtime share the version in `VERSION`. The ASC language
+specification has its own version, currently v0.1.
 
 ## Dump an AST
 

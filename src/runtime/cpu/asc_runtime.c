@@ -9,6 +9,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+const char *asc_runtime_version(void)
+{
+    return ASC_RUNTIME_VERSION;
+}
+
 struct asc_string {
     char *data;
     size_t length;
