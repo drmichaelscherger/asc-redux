@@ -24,6 +24,38 @@ from scalar_codegen import ScalarEmitter
 from semantic import SemanticResult, analyze
 
 
+class ShowVersion(argparse.Action):
+    """Report the ASC release and the Clang available on PATH."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        version_file = Path(__file__).resolve().parents[2] / "VERSION"
+        version = version_file.read_text(encoding="utf-8").strip()
+
+        try:
+            result = subprocess.run(
+                ["clang", "--version"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            clang_version = next(
+                (line.strip() for line in result.stdout.splitlines() if line.strip()),
+                "version unavailable",
+            )
+        except FileNotFoundError:
+            clang_version = "not found"
+        except (OSError, subprocess.CalledProcessError):
+            clang_version = "version unavailable"
+
+        print(
+            f"ASC Redux compiler version {version}\n"
+            "ASC Redux language specification: v0.1\n"
+            f"ASC CPU runtime (source): {version}\n"
+            f"Clang (from PATH): {clang_version}"
+        )
+        parser.exit()
+
+
 def emit_program(unit: SemanticResult, *, target: str, output: Path, executable: Path) -> None:
     """Emit LLVM IR and link it against the selected runtime."""
     uses_association = any(
@@ -44,11 +76,14 @@ def emit_program(unit: SemanticResult, *, target: str, output: Path, executable:
 
 
 def main(argv: list[str] | None = None) -> int:
-    cli = argparse.ArgumentParser(description="ASC Compiler")
-    version_file = Path(__file__).resolve().parents[2] / "VERSION"
-    version = version_file.read_text(encoding="utf-8").strip()
-    cli.add_argument("--version", action="version", version=f"ascc {version}")
-    cli.add_argument("source_file", type=Path, help="ASC source file")
+    cli = argparse.ArgumentParser(description="ASC Redux Compiler")
+    cli.add_argument(
+        "-v", "--version",
+        action=ShowVersion,
+        nargs=0,
+        help="show compiler, language, runtime, and Clang versions",
+    )
+    cli.add_argument("source_file", nargs="?", type=Path, help="ASC source file")
     cli.add_argument("--target", default="cpu", choices=["cpu"], help="execution target")
     cli.add_argument("--output", "-o", type=Path, default=Path("a.ll"), help="LLVM IR output path")
     cli.add_argument("--exe", type=Path, default=Path("a.out"), help="executable output path")
@@ -56,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     front_end.add_argument("--check", action="store_true", help="check lexical, syntax, and semantic rules")
     front_end.add_argument("--dump-ast", action="store_true", help="print the parsed compilation unit")
     args = cli.parse_args(argv)
+    if args.source_file is None:
+        print(f"{cli.prog}: error: no input files", file=sys.stderr)
+        return 1
 
     try:
         unit = parse_compilation_unit(args.source_file.read_bytes())
