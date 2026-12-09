@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-/* Return the version of the linked runtime as a static string. */
+/* Return the RTE version embedded in the linked library as a static string. */
 const char *asc_runtime_version(void);
 
 /* Backend-owned execution state and parallel field storage. */

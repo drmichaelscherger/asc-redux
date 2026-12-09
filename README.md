@@ -34,14 +34,32 @@ suite includes them in the default test run.
 
 ## Check the version
 
-`bin/ascc -v` and `bin/ascc --version` print the version banner without a
-source file. Running `bin/ascc` by itself reports `ascc: error: no input files`.
+`bin/ascc -v` and `bin/ascc --version` report the distribution, compiler,
+language specification, and CPU runtime source versions, plus the Clang
+detected on PATH. They run without a source file. Running `bin/ascc` by itself
+reports `ascc: error: no input files`.
 `make --no-print-directory -C src/runtime version` prints the runtime source
 version without building it. C and C++ callers can include `asc_runtime.h` and
-call `asc_runtime_version()` to query the version of the linked library.
+call `asc_runtime_version()` to query the RTE version embedded in the linked library.
 
-The compiler and runtime share the version in `VERSION`. The ASC language
-specification has its own version, currently v0.1.
+## Versioning and releases
+
+| Version | Source |
+|---|---|
+| ASC Redux distribution | `VERSION` |
+| ASC compiler | `src/compiler/VERSION` |
+| ASC Runtime Environment (RTE) | `src/runtime/VERSION` |
+| ASC language specification | [ASC Language Specification v0.1](docs/ASC-Language-Specification-v0.1.md) |
+
+The compiler and RTE follow semantic versioning independently. The RTE
+version applies to all runtime backends. Both components start at `0.1.2`,
+the value each reported from the shared version file in the `v0.1.2`
+distribution. The language specification remains at v0.1.
+
+ASC Redux uses one repository and one Git tag per distribution release.
+The tag is `v` followed by the root `VERSION` (for example, `v0.1.2`). The
+tagged commit records the included component versions in their version files.
+Group changes by component under the distribution release in `CHANGELOG.md`.
 
 ## Dump an AST
 

@@ -18,6 +18,10 @@ The native runner invokes `src/compiler/ascc.py --target=cpu`. The driver emits 
 
 The C suite exercises context setup, association allocation and reuse, nested responder masks, arithmetic, reductions, and runtime diagnostics through the public runtime API. The Makefile builds the test executables in `src/runtime/` and places the archive and object files in `src/runtime/lib/`.
 
+The runtime build embeds the version from `src/runtime/VERSION` in the archive.
+`asc_runtime_version()` reports the version of the linked archive, while
+`make --no-print-directory -C src/runtime version` reports the source version.
+
 ## Coverage map
 
 | Specification area | Programs |

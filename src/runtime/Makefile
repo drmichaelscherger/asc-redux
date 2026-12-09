@@ -5,8 +5,8 @@ LDLIBS ?= -lm
 LIBDIR := lib
 LIB := $(LIBDIR)/libasc_cpu.a
 HEADER := include/asc_runtime.h
-VERSION_FILE := ../../VERSION
-ASC_VERSION := $(shell cat "$(VERSION_FILE)")
+VERSION_FILE := VERSION
+RTE_VERSION := $(shell cat "$(VERSION_FILE)")
 TESTS := test_cpu_context test_cpu_lifecycle test_cpu_partial_mask test_cpu_numeric
 
 .PHONY: all version test frontend-test conformance clean
@@ -19,7 +19,7 @@ $(LIBDIR):
 	mkdir -p $@
 
 $(LIBDIR)/asc_runtime.o: cpu/asc_runtime.c $(HEADER) $(VERSION_FILE) | $(LIBDIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DASC_RUNTIME_VERSION='"$(ASC_VERSION)"' -Iinclude -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DASC_RUNTIME_VERSION='"$(RTE_VERSION)"' -Iinclude -c $< -o $@
 
 $(LIB): $(LIBDIR)/asc_runtime.o
 	$(AR) rcs $@ $<

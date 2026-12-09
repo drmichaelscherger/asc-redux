@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Distribution
+
+- Keep `VERSION` as the distribution version and use one `v<version>` Git tag per distribution release in the shared repository.
+- Initialize the compiler and RTE versions at `0.1.2`, matching the versions both reported in the `v0.1.2` release. The language specification remains at v0.1.
+
+### Compiler
+
+- Read `src/compiler/VERSION` for the compiler version and report the distribution, compiler, and CPU runtime source versions separately in `ascc --version`.
+
+### RTE
+
+- Use `src/runtime/VERSION` for `make version` and embed it in the runtime library for `asc_runtime_version()`.
+
 ## 0.1.2
 
 - Insert one space between successive arguments in scalar `write` and `writeln` calls.

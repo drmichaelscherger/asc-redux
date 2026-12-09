@@ -25,11 +25,13 @@ from semantic import SemanticResult, analyze
 
 
 class ShowVersion(argparse.Action):
-    """Report the ASC release and the Clang available on PATH."""
+    """Report the distribution, component, language, and Clang versions."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        version_file = Path(__file__).resolve().parents[2] / "VERSION"
-        version = version_file.read_text(encoding="utf-8").strip()
+        compiler_dir = Path(__file__).resolve().parent
+        distribution_version = (compiler_dir.parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+        compiler_version = (compiler_dir / "VERSION").read_text(encoding="utf-8").strip()
+        runtime_version = (compiler_dir.parent / "runtime" / "VERSION").read_text(encoding="utf-8").strip()
 
         try:
             result = subprocess.run(
@@ -48,9 +50,10 @@ class ShowVersion(argparse.Action):
             clang_version = "version unavailable"
 
         print(
-            f"ASC Redux compiler version {version}\n"
+            f"ASC Redux distribution version {distribution_version}\n"
+            f"ASC Redux compiler version {compiler_version}\n"
             "ASC Redux language specification: v0.1\n"
-            f"ASC CPU runtime (source): {version}\n"
+            f"ASC CPU runtime (source): {runtime_version}\n"
             f"Clang (from PATH): {clang_version}"
         )
         parser.exit()
@@ -81,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         "-v", "--version",
         action=ShowVersion,
         nargs=0,
-        help="show compiler, language, runtime, and Clang versions",
+        help="show distribution, compiler, language, runtime, and Clang versions",
     )
     cli.add_argument("source_file", nargs="?", type=Path, help="ASC source file")
     cli.add_argument("--target", default="cpu", choices=["cpu"], help="execution target")
